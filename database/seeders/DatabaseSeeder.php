@@ -29,6 +29,7 @@ class DatabaseSeeder extends Seeder
             MastDistSeeder::class,
             MastDeptSeeder::class,
             MastProjSeeder::class,
+            HrMastEngaSeeder::class
         ]);
     }
 }
