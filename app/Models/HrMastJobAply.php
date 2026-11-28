@@ -49,7 +49,9 @@ class HrMastJobAply extends Model
         'IS_Vf',
         'Vr_By',
         'Vr_At',
-        'Vr_Type'
+        'Vr_Type',
+        'Enga_UIN',
+        'Pyrl_Aply',
     ];
 
     protected $casts = [
@@ -59,6 +61,7 @@ class HrMastJobAply extends Model
         'Drvi_Lisc' => 'boolean',
         'Rlca'      => 'boolean',
         'Vr_At'     => 'datetime',
+        'Enga_UIN'  => 'integer',
     ];
 
     public function country(): HasOne
