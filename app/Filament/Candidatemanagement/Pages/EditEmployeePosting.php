@@ -162,7 +162,6 @@ class EditEmployeePosting extends Page
             return;
         }
 
-        // Empty values should be saved as NULL
         $this->form = array_map(fn($value) => $value === '' ? null : $value, $this->form);
 
         $rules = [
@@ -181,17 +180,13 @@ class EditEmployeePosting extends Page
         $validated = $this->validate($rules, [], $attributes)['form'];
 
         $application = $this->findApplication();
-        $posting = $this->findPosting($application) ?? new EmplPosting;
 
-        if (! $posting->exists) {
-            $posting->forceFill(['CrBy' => $this->userUin]);
-        }
-
-        $posting->forceFill($validated + [
-            'Aply_UIN' => $application->Aply_UIN,
-            'Orga_UIN' => $this->orgaUin,
-            'MoBy'     => $this->userUin,
-        ])->save();
+        EmplPosting::revise(
+            (int) $application->Aply_UIN,
+            (int) $this->orgaUin,
+            $validated,
+            $this->userUin,
+        );
 
         session()->flash('success', 'Posting updated successfully.');
 

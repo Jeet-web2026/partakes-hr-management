@@ -121,11 +121,18 @@ class HrMastJobAply extends Model
 
     public function posting(): HasOne
     {
-        return $this->hasOne(EmplPosting::class, 'Aply_UIN', 'Aply_UIN');
+        return $this->hasOne(EmplPosting::class, 'Aply_UIN', 'Aply_UIN')
+            ->where('Is_Actv', EmplPosting::STATUS_ACTIVE);
     }
 
     public function getFullNameAttribute(): string
     {
         return trim(implode(' ', array_filter([$this->FaNm, $this->MiNm, $this->SuNm])));
+    }
+
+    public function postings(): HasMany
+    {
+        return $this->hasMany(EmplPosting::class, 'Aply_UIN', 'Aply_UIN')
+            ->orderByDesc('Post_UIN');
     }
 }

@@ -2,8 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
 
 class EmplPosting extends Model
@@ -13,6 +16,8 @@ class EmplPosting extends Model
 
     public const CREATED_AT = 'CrOn';
     public const UPDATED_AT = 'MoOn';
+    public const STATUS_ACTIVE = 100201;
+    public const STATUS_INACTIVE = 100202;
 
     public const LOOKUPS = [
         'employee'       => ['Employee', 'User_Name'],
@@ -42,12 +47,16 @@ class EmplPosting extends Model
         'CrBy',
         'MoBy',
         'Armt_UIN',
+        'Armt_UIN',
+        'Is_Actv',
+        'Curr_Post_UIN',
     ];
 
     protected function casts(): array
     {
         return [
             'Strt_Dt' => 'date',
+            'End_Dt'  => 'date',
         ];
     }
 
@@ -120,5 +129,60 @@ class EmplPosting extends Model
     public function modifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'MoBy', 'User_UIN');
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('Is_Actv', self::STATUS_ACTIVE);
+    }
+
+    public function currentPosting(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'Curr_Post_UIN', 'Post_UIN');
+    }
+
+    public function previousPostings(): HasMany
+    {
+        return $this->hasMany(self::class, 'Curr_Post_UIN', 'Post_UIN')
+            ->orderByDesc('Post_UIN');
+    }
+
+    public static function revise(int $aplyUin, int $orgaUin, array $attributes, int|string|null $userUin): self
+    {
+        return DB::transaction(function () use ($aplyUin, $orgaUin, $attributes, $userUin) {
+            $current = self::query()
+                ->where('Aply_UIN', $aplyUin)
+                ->where('Orga_UIN', $orgaUin)
+                ->active()
+                ->lockForUpdate()
+                ->first();
+
+            // New active posting. End_Dt stays NULL while it is current.
+            $new = (new self)->forceFill($attributes + [
+                'Aply_UIN'      => $aplyUin,
+                'Orga_UIN'      => $orgaUin,
+                'Is_Actv'       => self::STATUS_ACTIVE,
+                'Curr_Post_UIN' => null,
+                'End_Dt'        => null,
+                'CrBy'          => $userUin,
+                'MoBy'          => $userUin,
+            ]);
+            $new->save();
+
+            if ($current) {
+                // Older rows now belong to the new posting
+                self::where('Curr_Post_UIN', $current->Post_UIN)
+                    ->update(['Curr_Post_UIN' => $new->Post_UIN]);
+
+                // Close the old posting: end date = now, inactive, linked to the new one
+                self::whereKey($current->Post_UIN)->update([
+                    'End_Dt'        => now(),
+                    'Is_Actv'       => self::STATUS_INACTIVE,
+                    'Curr_Post_UIN' => $new->Post_UIN,
+                ]);
+            }
+
+            return $new;
+        });
     }
 }

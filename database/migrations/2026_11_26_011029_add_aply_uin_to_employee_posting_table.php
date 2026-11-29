@@ -10,7 +10,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table((new EmplPosting)->getTable(), function (Blueprint $table) {
-            $table->unsignedBigInteger('Aply_UIN')->nullable()->unique();
+            $table->unsignedBigInteger('Aply_UIN')->nullable();
         });
     }
 
