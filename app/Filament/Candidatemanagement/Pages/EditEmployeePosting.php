@@ -16,6 +16,17 @@ class EditEmployeePosting extends Page
 {
     use HasCompanyHeader;
 
+    private const POSTING_STATUS_IDS = [
+        100601, // Join
+        100602, // Suspend
+        100603, // Transfer
+        100604, // Deputation
+        100605, // Hold
+        100606, // Absconding
+        100607, // Job Abandonment
+        100608, // Resigned
+    ];
+
     private const FIELDS = [
         'jobArrangement' => ['Job Arrangement', null],
         'branchOffice'   => ['Reporting Branch', 'Orga_UIN'],
@@ -23,7 +34,7 @@ class EditEmployeePosting extends Page
         'department'     => ['Department', 'Orga_UIN'],
         'designation'    => ['Designation', 'Org_UIN'],
         'project'        => ['Project (If Applicable)', 'Orga_UIN'],
-        'status'         => ['Status', 'Orga_UIN'],
+        'status'         => ['Status', null],
     ];
 
     protected static bool $shouldRegisterNavigation = false;
@@ -124,14 +135,21 @@ class EditEmployeePosting extends Page
         foreach (self::FIELDS as $key => [$label, $orgColumn]) {
             $relation = $this->lookup($key);
             $column = EmplPosting::LOOKUPS[$key][1];
+            $ownerKey = $relation->getOwnerKeyName();
+
+            $query = $relation->getRelated()->newQuery()
+                ->when($orgColumn, fn($q) => $q->where($orgColumn, $this->orgaUin));
+
+            if ($key === 'status') {
+                // Fixed list, kept in sheet order (Join ... Resigned)
+                $query->whereIn($ownerKey, self::POSTING_STATUS_IDS)->orderBy($ownerKey);
+            } else {
+                $query->orderBy($column);
+            }
 
             $fields[$relation->getForeignKeyName()] = [
                 'label'   => $label,
-                'options' => $relation->getRelated()->newQuery()
-                    ->when($orgColumn, fn($q) => $q->where($orgColumn, $this->orgaUin))
-                    ->orderBy($column)
-                    ->pluck($column, $relation->getOwnerKeyName())
-                    ->all(),
+                'options' => array_map('trim', $query->pluck($column, $ownerKey)->all()),
             ];
         }
 
