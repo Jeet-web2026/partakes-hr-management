@@ -14,40 +14,40 @@ class EmplPosting extends Model
     public const CREATED_AT = 'CrOn';
     public const UPDATED_AT = 'MoOn';
 
-    /** relation => [column label, name column on the related table] */
     public const LOOKUPS = [
-        'employee'      => ['Employee', 'User_Name'],
-        'organisation'  => ['Organisation', 'Orga_Name'],
-        'branchOffice'  => ['Branch Office', 'Ofic_Name'],
-        'designation'   => ['Designation', 'Dsig_Name'],
-        'department'    => ['Department', 'Dept_name'],
-        'project'       => ['Project', 'Proj_name'],
-        'reportingHead' => ['Reporting Head', 'User_Name'],
-        'status'        => ['Status', 'Stau_Name'],
-        'creator'       => ['Created By', 'User_Name'],
-        'modifier'      => ['Modified By', 'User_Name'],
+        'employee'       => ['Employee', 'User_Name'],
+        'organisation'   => ['Organisation', 'Orga_Name'],
+        'jobArrangement' => ['Job Arrangement', 'Armt_Name'],
+        'branchOffice'   => ['Reporting Branch', 'Ofic_Name'],
+        'reportingHead'  => ['Senior (Reporting Person)', 'User_Name'],
+        'department'     => ['Department', 'Dept_name'],
+        'designation'    => ['Designation', 'Dsig_Name'],
+        'project'        => ['Project (If Applicable)', 'Proj_name'],
+        'status'         => ['Status', 'Stau_Name'],
+        'creator'        => ['Created By', 'User_Name'],
+        'modifier'       => ['Modified By', 'User_Name'],
     ];
 
     protected $fillable = [
         'Orga_UIN',
         'User_UIN',
+        'Job_Arng_UIN',
         'Ofic_UIN',
         'Dsig_UIN',
         'Dept_UIN',
         'Proj_UIN',
         'Rprt_Head_UIN',
         'Strt_Dt',
-        'End_Dt',
         'Stau_UIN',
         'CrBy',
         'MoBy',
+        'Armt_UIN',
     ];
 
     protected function casts(): array
     {
         return [
             'Strt_Dt' => 'date',
-            'End_Dt'  => 'date',
         ];
     }
 
@@ -75,6 +75,11 @@ class EmplPosting extends Model
     public function organisation(): BelongsTo
     {
         return $this->belongsTo(OrganisationDetails::class, 'Orga_UIN', 'Orga_UIN');
+    }
+
+    public function jobArrangement(): BelongsTo
+    {
+        return $this->belongsTo(MastJobArng::class, 'Armt_UIN', 'Armt_UIN');
     }
 
     public function branchOffice(): BelongsTo

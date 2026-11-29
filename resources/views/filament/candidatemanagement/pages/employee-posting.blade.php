@@ -1,7 +1,7 @@
 <x-filament-panels::page>
     @php
     $columns = collect(\App\Models\EmplPosting::LOOKUPS)->map(fn ($c) => $c[0])->all()
-    + ['Strt_Dt' => 'Start Date', 'End_Dt' => 'End Date'];
+    + ['Strt_Dt' => 'Effective Date', 'End_Dt' => 'End Date'];
     $defaults = ['employee', 'branchOffice', 'designation', 'department', 'project', 'reportingHead'];
     $btn = 'pt-btn inline-flex h-9 items-center justify-center gap-2 px-3 text-sm transition';
     $field = 'pt-input w-full px-3 py-2 text-sm';
@@ -182,11 +182,11 @@
                             @endforeach
                         </select>
 
-                        <label class="block text-xs">Start date from
+                        <label class="block text-xs">Effective from
                             <input type="date" wire:model.live="fromDate" class="{{ $field }} mt-1">
                         </label>
 
-                        <label class="block text-xs">Start date to
+                        <label class="block text-xs">Effective to
                             <input type="date" wire:model.live="toDate" class="{{ $field }} mt-1">
                         </label>
 

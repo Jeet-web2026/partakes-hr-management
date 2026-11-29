@@ -17,12 +17,13 @@ class EditEmployeePosting extends Page
     use HasCompanyHeader;
 
     private const FIELDS = [
-        'branchOffice'  => ['Branch Office', 'Orga_UIN'],
-        'designation'   => ['Designation', 'Org_UIN'],
-        'department'    => ['Department', 'Orga_UIN'],
-        'project'       => ['Project', 'Orga_UIN'],
-        'reportingHead' => ['Reporting Head', null],
-        'status'        => ['Status', 'Orga_UIN'],
+        'jobArrangement' => ['Job Arrangement', null],
+        'branchOffice'   => ['Reporting Branch', 'Orga_UIN'],
+        'reportingHead'  => ['Senior (Reporting Person)', null],
+        'department'     => ['Department', 'Orga_UIN'],
+        'designation'    => ['Designation', 'Org_UIN'],
+        'project'        => ['Project (If Applicable)', 'Orga_UIN'],
+        'status'         => ['Status', 'Orga_UIN'],
     ];
 
     protected static bool $shouldRegisterNavigation = false;
@@ -89,7 +90,6 @@ class EditEmployeePosting extends Page
         }
 
         $this->form['Strt_Dt'] = $posting?->Strt_Dt?->format('Y-m-d');
-        $this->form['End_Dt'] = $posting?->End_Dt?->format('Y-m-d');
     }
 
     public function booted(): void
@@ -149,17 +149,11 @@ class EditEmployeePosting extends Page
 
         $rules = [
             'form.Strt_Dt' => ['nullable', 'date'],
-            'form.End_Dt'  => ['nullable', 'date'],
         ];
 
         $attributes = [
-            'form.Strt_Dt' => 'Start Date',
-            'form.End_Dt'  => 'End Date',
+            'form.Strt_Dt' => 'Effective Date',
         ];
-
-        if (! empty($this->form['Strt_Dt'])) {
-            $rules['form.End_Dt'][] = 'after_or_equal:form.Strt_Dt';
-        }
 
         foreach ($this->fields as $column => $field) {
             $rules["form.{$column}"] = ['nullable', Rule::in(array_keys($field['options']))];

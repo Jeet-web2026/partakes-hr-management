@@ -136,7 +136,7 @@
             <div class="figma-card">
                 <h2 class="figma-card-header"><i class="bi bi-calendar3 mr-2"></i>Duration</h2>
                 <div class="grid grid-cols-1 gap-5 p-6 sm:grid-cols-2">
-                    @foreach (['Strt_Dt' => 'Start Date', 'End_Dt' => 'End Date'] as $column => $label)
+                    @foreach (['Strt_Dt' => 'Effective date'] as $column => $label)
                     <div>
                         <label for="{{ $column }}" class="text-sm font-medium">{{ $label }}</label>
                         <input type="date" id="{{ $column }}" wire:model="form.{{ $column }}"
