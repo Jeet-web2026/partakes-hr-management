@@ -179,4 +179,8 @@
             </div>
         </div>
     </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/4.0.0/jquery.min.js"></script>
+    <script src="{{ asset('assets/header-functionality.js') }}"></script>
+    <script src="{{ asset('assets/common.js') }}"></script>
 </x-filament-panels::page>
