@@ -21,7 +21,7 @@ class TranJoinAnsw extends Model
         'Join_Isue_Dt',
         'Status',
         'CrBy',
-        'NoBy',
+        'MoBy',
     ];
 
     protected $casts = [

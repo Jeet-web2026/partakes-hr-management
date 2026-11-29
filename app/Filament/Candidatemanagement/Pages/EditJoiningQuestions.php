@@ -13,7 +13,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Fieldset;
-use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
@@ -30,7 +31,7 @@ class EditJoiningQuestions extends Page implements HasSchemas
 
     private const STATUS_ACTIVE = 101;
 
-    /** Section layout from the Edit sheet: title => [first UIN, last UIN]. */
+    /** Tab layout from the Edit sheet: title => [first UIN, last UIN]. */
     private const SECTIONS = [
         '1st Day of Employment'         => [100001, 100014],
         'Employee Tools & Vehicles'     => [100015, 100020],
@@ -119,7 +120,7 @@ class EditJoiningQuestions extends Page implements HasSchemas
     public function form(Schema $schema): Schema
     {
         return $schema
-            ->components([$this->employeeSection(), ...$this->questionSections()])
+            ->components([$this->questionTabs()])
             ->statePath('data');
     }
 
@@ -163,14 +164,14 @@ class EditJoiningQuestions extends Page implements HasSchemas
 
         $this->updatedOn = $this->lastUpdated();
 
-        Notification::make()->title('Joining details saved.')->success()->send();
+        session()->now('success', 'Joining details saved.');
+
+        $this->dispatch('joining-saved'); // the view re-opens the tab named in the URL #
     }
 
-    /** Employee summary + saved answers as answers.{questionUin}.{answer,date}. */
+    /** Saved answers as answers.{questionUin}.{answer,date}. */
     protected function formData(): array
     {
-        $posting = $this->application->posting()->where('Orga_UIN', $this->orgaUin)->first();
-
         $answers = TranJoinAnsw::query()
             ->where('Orga_UIN', $this->orgaUin)
             ->where('Empl_UIN', $this->applicationId)
@@ -183,50 +184,23 @@ class EditJoiningQuestions extends Page implements HasSchemas
             ])
             ->all();
 
-        return [
-            'summary' => [
-                'employee'     => $this->application->full_name,
-                'branchOffice' => $posting?->branchOffice?->getAttribute(\App\Models\EmplPosting::LOOKUPS['branchOffice'][1]),
-                'designation'  => $posting?->designation?->getAttribute(\App\Models\EmplPosting::LOOKUPS['designation'][1]),
-                'department'   => $posting?->department?->getAttribute(\App\Models\EmplPosting::LOOKUPS['department'][1]),
-                'effective'    => $posting?->Strt_Dt?->format('d M Y'),
-            ],
-            'answers' => $answers,
-        ];
+        return ['answers' => $answers];
     }
 
-    protected function employeeSection(): Section
-    {
-        $field = fn(string $key, string $label) => TextInput::make("summary.{$key}")
-            ->label($label)
-            ->disabled()
-            ->dehydrated(false);
-
-        return Section::make('Employee')
-            ->schema([
-                $field('employee', 'Employee'),
-                $field('branchOffice', \App\Models\EmplPosting::LOOKUPS['branchOffice'][0]),
-                $field('designation', \App\Models\EmplPosting::LOOKUPS['designation'][0]),
-                $field('department', \App\Models\EmplPosting::LOOKUPS['department'][0]),
-                $field('effective', 'Effective Date'),
-            ])
-            ->columns(3);
-    }
-
-    /** Sections of question fieldsets, built from the master table. */
-    protected function questionSections(): array
+    /** One tab per question group, built from the master table. */
+    protected function questionTabs(): Tabs
     {
         $questions = MastJoinQstn::where('Stau_UIN', self::STATUS_ACTIVE)
             ->orderBy('Join_Qstn_UIN')
             ->get()
             ->keyBy('Join_Qstn_UIN');
 
-        $sections = [];
+        $tabs = [];
 
         foreach (self::SECTIONS as $title => [$from, $to]) {
             $items = $questions->filter(fn($q, $uin) => $uin >= $from && $uin <= $to);
             if ($items->isNotEmpty()) {
-                $sections[] = $this->section($title, $items->all());
+                $tabs[] = $this->questionTab($title, $items->all());
             }
         }
 
@@ -234,18 +208,32 @@ class EditJoiningQuestions extends Page implements HasSchemas
         $other = $questions->reject(fn($q, $uin) => collect(self::SECTIONS)
             ->contains(fn($r) => $uin >= $r[0] && $uin <= $r[1]));
         if ($other->isNotEmpty()) {
-            $sections[] = $this->section('Other', $other->all());
+            $tabs[] = $this->questionTab('Other', $other->all());
         }
 
-        return $sections;
+        return Tabs::make('Joining questions')
+            ->tabs($tabs)
+            ->columnSpanFull();
     }
 
-    protected function section(string $title, array $questions): Section
+    protected function questionTab(string $title, array $questions): Tab
     {
-        return Section::make($title)
+        $uins = array_map(fn(MastJoinQstn $q) => (int) $q->Join_Qstn_UIN, array_values($questions));
+
+        return Tab::make($title)
+            ->badge(fn(): string => $this->answeredCount($uins) . '/' . count($uins))
+            ->badgeColor(fn(): string => $this->answeredCount($uins) === count($uins) ? 'success' : 'gray')
             ->schema(array_map(fn(MastJoinQstn $q) => $this->questionFieldset($q), array_values($questions)))
-            ->columns(1)
-            ->collapsible();
+            ->columns(['default' => 1, 'lg' => 1]);
+    }
+
+    /** Questions that have an answer or a date filled in. */
+    protected function answeredCount(array $uins): int
+    {
+        return collect($uins)
+            ->filter(fn(int $uin) => filled($this->data['answers'][$uin]['answer'] ?? null)
+                || filled($this->data['answers'][$uin]['date'] ?? null))
+            ->count();
     }
 
     protected function questionFieldset(MastJoinQstn $q): Fieldset

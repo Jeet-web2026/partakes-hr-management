@@ -59,38 +59,48 @@
             box-shadow: 0 0 0 1px #272f41, 0 10px 25px rgb(0 0 0 / .4);
         }
 
-        /* Section blocks: one navy palette (same as the list page cards) */
-        .dark .fi-section {
-            background-color: #111a2b;
-            box-shadow: 0 0 0 1px #272f41;
-        }
-
-        .dark .fi-section-header {
-            background-color: transparent;
-        }
-
-        .dark .fi-section-header-heading {
-            color: #60a5fa;
-            text-transform: uppercase;
-            letter-spacing: .05em;
-        }
-
-        .dark .fi-section-content-ctn {
-            background-color: transparent;
-            border-color: #272f41;
-            box-shadow: none;
-        }
-
-        .dark .fi-section-content {
-            background-color: transparent;
-        }
-
         .dark .fi-fieldset {
             border-color: #272f41;
         }
 
         .dark .fi-fieldset legend {
             color: #cbd5e1;
+        }
+
+        /* Tabs */
+        .dark .fi-sc-tabs.fi-contained {
+            background-color: #111a2b;
+            box-shadow: 0 0 0 1px #272f41;
+        }
+
+        .dark .fi-tabs.fi-contained {
+            border-color: #272f41;
+        }
+
+        .dark .fi-tabs-item.fi-active {
+            background-color: #1b2740;
+        }
+
+        .dark .fi-tabs-item.fi-active .fi-tabs-item-label {
+            color: #60a5fa;
+        }
+
+        /* Action bar stays in reach on long tabs */
+        .ep-actions {
+            position: sticky;
+            bottom: 0;
+            z-index: 10;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: .75rem;
+            padding: 1rem;
+            background-color: #fff;
+            border-radius: 15px;
+        }
+
+        .dark .ep-actions {
+            background-color: #0b1220;
         }
     </style>
 
@@ -115,18 +125,64 @@
             @endif
         </div>
 
-        <form wire:submit="save" class="space-y-6">
+        {{-- Active tab is kept in the URL hash, e.g. #separation --}}
+        <form wire:submit="save" wire:key="joining-form" class="space-y-6"
+            x-data="{
+                restored: false,
+                submittedTab: '',
+                tabs() {
+                    return [...this.$root.querySelectorAll('[role=tablist] > [role=tab]')]
+                },
+                slug(tab) {
+                    return tab.dataset.tabKey.split('::')[0]
+                },
+                select(slug) {
+                    this.tabs().find((tab) => this.slug(tab) === slug)?.click()
+                },
+                sync() {
+                    const tabs = this.tabs()
+                    const selected = tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true')
+
+                    if (selected < 0) return // tabs not initialised yet
+
+                    if (! this.restored) { // first load: open the tab named in the hash
+                        this.restored = true
+                        const wanted = tabs.findIndex((tab) => '#' + this.slug(tab) === window.location.hash)
+
+                        if (wanted >= 0 && wanted !== selected) {
+                            tabs[wanted].click()
+                            return
+                        }
+                    }
+
+                    history.replaceState(history.state, '', '#' + this.slug(tabs[selected]))
+                },
+                init() {
+                    new MutationObserver(() => this.sync()).observe(this.$root, {
+                        subtree: true,
+                        childList: true,
+                        attributes: true,
+                        attributeFilter: ['aria-selected'],
+                    })
+                    this.$nextTick(() => this.sync())
+                },
+            }"
+            x-on:submit="submittedTab = window.location.hash.slice(1)"
+            x-on:joining-saved.window="setTimeout(() => select(submittedTab))"
+            x-on:hashchange.window="select(window.location.hash.slice(1))">
             {{ $this->form }}
 
-            <div class="flex justify-end gap-3">
-                <x-filament::button color="gray" tag="a"
-                    :href="\App\Filament\Candidatemanagement\Pages\JoiningQuestions::getUrl()">
-                    Cancel
-                </x-filament::button>
-                <button type="submit" class="figma-button-primary" wire:loading.attr="disabled" wire:target="save">
-                    <span wire:loading.remove wire:target="save"><i class="bi bi-check2-circle"></i> Save</span>
-                    <span wire:loading wire:target="save">Saving...</span>
-                </button>
+            <div class="ep-actions">
+                <div class="flex gap-3">
+                    <x-filament::button color="gray" tag="a"
+                        :href="\App\Filament\Candidatemanagement\Pages\JoiningQuestions::getUrl()">
+                        Cancel
+                    </x-filament::button>
+                    <button type="submit" class="figma-button-primary" wire:loading.attr="disabled" wire:target="save">
+                        <span wire:loading.remove wire:target="save"><i class="bi bi-check2-circle"></i> Save all</span>
+                        <span wire:loading wire:target="save">Saving...</span>
+                    </button>
+                </div>
             </div>
         </form>
     </div>
