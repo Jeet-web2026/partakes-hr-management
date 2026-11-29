@@ -244,7 +244,7 @@ class EditJoiningQuestions extends Page implements HasSchemas
     {
         return Section::make($title)
             ->schema(array_map(fn(MastJoinQstn $q) => $this->questionFieldset($q), array_values($questions)))
-            ->columns(2)
+            ->columns(1)
             ->collapsible();
     }
 
