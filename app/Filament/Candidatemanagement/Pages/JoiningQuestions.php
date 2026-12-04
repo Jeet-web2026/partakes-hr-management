@@ -20,7 +20,7 @@ class JoiningQuestions extends Page
     use WithPagination;
 
     protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
-    protected static ?string $navigationLabel = 'Joining Questions';
+    protected static ?string $navigationLabel = 'Joining Query';
     protected static ?int $navigationSort = 5;
     protected string $view = 'filament.candidatemanagement.pages.joining-questions';
     protected static ?string $slug = 'joining-questions';
