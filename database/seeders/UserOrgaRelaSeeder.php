@@ -14,7 +14,6 @@ class UserOrgaRelaSeeder extends Seeder
     {
         DB::table('tbl_user_orga_rela')->insert([
             [
-                'id' => 1,
                 'Orga_User_Assc_UIN' => 100101,
                 'Orga_UIN' => 1500000001,
                 'Vert_UIN' => 0,
@@ -27,7 +26,6 @@ class UserOrgaRelaSeeder extends Seeder
                 'MoBy' => '0',
             ],
             [
-                'id' => 2,
                 'Orga_User_Assc_UIN' => 100100,
                 'Orga_UIN' => 1500000001,
                 'Vert_UIN' => 0,
@@ -40,7 +38,6 @@ class UserOrgaRelaSeeder extends Seeder
                 'MoBy' => '0',
             ],
             [
-                'id' => 3,
                 'Orga_User_Assc_UIN' => 100100,
                 'Orga_UIN' => 1500000001,
                 'Vert_UIN' => 0,
@@ -53,7 +50,6 @@ class UserOrgaRelaSeeder extends Seeder
                 'MoBy' => '0',
             ],
             [
-                'id' => 4,
                 'Orga_User_Assc_UIN' => 100101,
                 'Orga_UIN' => 1500000046,
                 'Vert_UIN' => 0,
@@ -66,7 +62,6 @@ class UserOrgaRelaSeeder extends Seeder
                 'MoBy' => '0',
             ],
             [
-                'id' => 5,
                 'Orga_User_Assc_UIN' => 100101,
                 'Orga_UIN' => 1724774817,
                 'Vert_UIN' => 0,
@@ -79,7 +74,6 @@ class UserOrgaRelaSeeder extends Seeder
                 'MoBy' => '0',
             ],
             [
-                'id' => 6,
                 'Orga_User_Assc_UIN' => 100100,
                 'Orga_UIN' => 1735816216,
                 'Vert_UIN' => 0,
@@ -92,7 +86,6 @@ class UserOrgaRelaSeeder extends Seeder
                 'MoBy' => '0',
             ],
             [
-                'id' => 7,
                 'Orga_User_Assc_UIN' => 100101,
                 'Orga_UIN' => 1500000001,
                 'Vert_UIN' => 0,
@@ -105,7 +98,6 @@ class UserOrgaRelaSeeder extends Seeder
                 'MoBy' => '0',
             ],
             [
-                'id' => 8,
                 'Orga_User_Assc_UIN' => 100103,
                 'Orga_UIN' => 1500000001,
                 'Vert_UIN' => 0,
@@ -118,7 +110,6 @@ class UserOrgaRelaSeeder extends Seeder
                 'MoBy' => '0',
             ],
             [
-                'id' => 9,
                 'Orga_User_Assc_UIN' => 100101,
                 'Orga_UIN' => 1589781954,
                 'Vert_UIN' => 0,
@@ -131,7 +122,6 @@ class UserOrgaRelaSeeder extends Seeder
                 'MoBy' => '0',
             ],
             [
-                'id' => 100,
                 'Orga_User_Assc_UIN' => 100101,
                 'Orga_UIN' => 1500000001,
                 'Vert_UIN' => 0,

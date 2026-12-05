@@ -67,7 +67,7 @@ class JoinQuestionSeeder extends Seeder
             'Stau_UIN'      => self::STATUS_ACTIVE,
             'CrBy'          => self::CREATED_BY,
             'CrOn'          => $now,
-            'NoBy'          => null,
+            'MoBy'          => null,
             'MoOn'          => null,
         ], self::QUESTIONS);
 
