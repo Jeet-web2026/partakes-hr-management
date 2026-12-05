@@ -177,8 +177,8 @@
                                     <div>
                                         <label for="labelType" class="{{ $label }}">Mode</label>
                                         <select id="labelType" wire:model.live="labelType" class="{{ $input }}">
-                                            <option value="Self">Self (names typed in by us)</option>
-                                            <option value="System">System (names come from a master)</option>
+                                            <option value="Administrator">Administrator</option>
+                                            <option value="System">System</option>
                                         </select>
                                     </div>
 
