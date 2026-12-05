@@ -19,7 +19,7 @@
 
         $tabs = [
             'hierarchy' => ['1 · Geographical Hierarchy', $headCount],
-            'label'     => ['2 · Geographical Label',     $labelCount],
+            'label'     => ['2 · Geographical Head',      $labelCount],
             'name'      => ['3 · Geographical Name',      $nameCount],
         ];
     @endphp
@@ -60,7 +60,7 @@
                                     <label for="hierParent" class="{{ $label }}">Under</label>
                                     <select id="hierParent" wire:model="hierParent" class="{{ $input }}">
                                         @foreach ($heads as $h)
-                                            <option value="{{ $h->Gehy_UIN }}">{{ str_repeat('— ', $h->depth) }}{{ $h->Gehy_Name }}{{ $h->Gehy_Syst ? ' (system)' : '' }}</option>
+                                            <option value="{{ $h->Gehy_UIN }}">{{ str_repeat('— ', $h->depth) }}{{ $h->Gehy_Name }}</option>
                                         @endforeach
                                     </select>
                                 </div>
@@ -90,7 +90,7 @@
                                 <tr class="{{ $theadRow }}">
                                     <th class="{{ $th }}">Hierarchy</th>
                                     <th class="{{ $th }}">Under</th>
-                                    <th class="{{ $th }}">Label</th>
+                                    <th class="{{ $th }}">Head</th>
                                     <th class="{{ $th }} text-right">Action</th>
                                 </tr>
                             </thead>
@@ -136,25 +136,25 @@
                     @if ($headCount > 0)
                         <div class="flex justify-end">
                             <button type="button" wire:click="$set('tab', 'label')" class="{{ $btnGhost }}">
-                                Next: geographical label <i class="bi bi-arrow-right"></i>
+                                Next: geographical head <i class="bi bi-arrow-right"></i>
                             </button>
                         </div>
                     @endif
                 @endif
 
-                {{-- ============ STEP 2 : GEOGRAPHICAL LABEL ============ --}}
+                {{-- ============ STEP 2 : GEOGRAPHICAL HEAD ============ --}}
                 @if ($tab === 'label')
                     <div class="{{ $card }} p-5">
-                        <h3 class="text-base font-semibold">Add geographical label</h3>
-                        <p class="mb-4 mt-1 text-sm text-muted-foreground">Each geographical hierarchy has exactly one label. The names you add in step 3 belong to that label.</p>
+                        <h3 class="text-base font-semibold">Add geographical head</h3>
+                        <p class="mb-4 mt-1 text-sm text-muted-foreground">Each geographical hierarchy has exactly one head. The names you add in step 3 belong to that head.</p>
 
                         @if ($headCount === 0)
                             <div class="flex flex-col items-center gap-3 py-6 text-center">
-                                <p class="text-sm text-muted-foreground">Create a geographical hierarchy before adding a label.</p>
+                                <p class="text-sm text-muted-foreground">Create a geographical hierarchy before adding a head.</p>
                                 <button type="button" wire:click="$set('tab', 'hierarchy')" class="{{ $btnGhost }}">Go to Geographical Hierarchy</button>
                             </div>
                         @elseif ($availableHeads->isEmpty())
-                            <p class="py-4 text-sm text-muted-foreground">Every hierarchy already has its label. Create another hierarchy to add more.</p>
+                            <p class="py-4 text-sm text-muted-foreground">Every hierarchy already has its head. Create another hierarchy to add more.</p>
                         @else
                             <form wire:submit="saveLabel" class="space-y-4">
                                 <div class="grid gap-4 sm:grid-cols-2">
@@ -169,13 +169,13 @@
                                     </div>
 
                                     <div>
-                                        <label for="labelName" class="{{ $label }}">Geographical label</label>
+                                        <label for="labelName" class="{{ $label }}">Geographical head</label>
                                         <input id="labelName" type="text" wire:model="labelName" maxlength="100"
                                             placeholder="e.g. Continental" class="{{ $input }}">
                                     </div>
 
                                     <div>
-                                        <label for="labelType" class="{{ $label }}">Type</label>
+                                        <label for="labelType" class="{{ $label }}">Mode</label>
                                         <select id="labelType" wire:model.live="labelType" class="{{ $input }}">
                                             <option value="Self">Self (names typed in by us)</option>
                                             <option value="System">System (names come from a master)</option>
@@ -204,16 +204,16 @@
 
                     <div class="{{ $card }} overflow-x-auto">
                         <div class="px-5 pt-4">
-                            <h3 class="text-base font-semibold">Geographical labels</h3>
-                            <p class="mb-3 mt-1 text-sm text-muted-foreground">{{ $labelCount }} {{ \Illuminate\Support\Str::plural('label', $labelCount) }}</p>
+                            <h3 class="text-base font-semibold">Geographical heads</h3>
+                            <p class="mb-3 mt-1 text-sm text-muted-foreground">{{ $labelCount }} {{ \Illuminate\Support\Str::plural('head', $labelCount) }}</p>
                         </div>
 
                         <table class="w-full text-sm">
                             <thead>
                                 <tr class="{{ $theadRow }}">
                                     <th class="{{ $th }}">Hierarchy</th>
-                                    <th class="{{ $th }}">Label</th>
-                                    <th class="{{ $th }}">Type</th>
+                                    <th class="{{ $th }}">Head</th>
+                                    <th class="{{ $th }}">Mode</th>
                                     <th class="{{ $th }}">Master</th>
                                     <th class="{{ $th }} text-right">Action</th>
                                 </tr>
@@ -228,14 +228,14 @@
                                         <td class="{{ $td }} text-right">
                                             <button type="button"
                                                 wire:click="deleteLabel({{ $l->Gelb_UIN }})"
-                                                wire:confirm="Delete the label “{{ $l->Gelb_Name }}”?"
+                                                wire:confirm="Delete the head “{{ $l->Gelb_Name }}”?"
                                                 aria-label="Delete {{ $l->Gelb_Name }}" title="Delete" class="{{ $delBtn }}">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </td>
                                     </tr>
                                 @empty
-                                    <tr><td colspan="5" class="px-5 py-10 text-center text-muted-foreground">No geographical labels yet.</td></tr>
+                                    <tr><td colspan="5" class="px-5 py-10 text-center text-muted-foreground">No geographical heads yet.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>
@@ -254,18 +254,18 @@
                 @if ($tab === 'name')
                     <div class="{{ $card }} p-5">
                         <h3 class="text-base font-semibold">Add geographical name</h3>
-                        <p class="mb-4 mt-1 text-sm text-muted-foreground">Pick a label, then add as many names as you need under it.</p>
+                        <p class="mb-4 mt-1 text-sm text-muted-foreground">Pick a head, then add as many names as you need under it.</p>
 
                         @if ($labelCount === 0)
                             <div class="flex flex-col items-center gap-3 py-6 text-center">
-                                <p class="text-sm text-muted-foreground">Create a geographical label before adding names.</p>
-                                <button type="button" wire:click="$set('tab', 'label')" class="{{ $btnGhost }}">Go to Geographical Label</button>
+                                <p class="text-sm text-muted-foreground">Create a geographical head before adding names.</p>
+                                <button type="button" wire:click="$set('tab', 'label')" class="{{ $btnGhost }}">Go to Geographical Head</button>
                             </div>
                         @else
                             <form wire:submit="saveName" class="space-y-4">
                                 <div class="grid gap-4 sm:grid-cols-2">
                                     <div>
-                                        <label for="nameLabel" class="{{ $label }}">Geographical label</label>
+                                        <label for="nameLabel" class="{{ $label }}">Geographical head</label>
                                         <select id="nameLabel" wire:model.live="nameLabel" class="{{ $input }}">
                                             <option value="">Select…</option>
                                             @foreach ($labels as $l)
@@ -284,13 +284,13 @@
                                                 @endforeach
                                             </select>
                                             @if (! $scope['parent_label'])
-                                                <p class="{{ $error }}">Create the label for “{{ $scope['parent_head'] }}” first.</p>
+                                                <p class="{{ $error }}">Create the head for “{{ $scope['parent_head'] }}” first.</p>
                                             @endif
                                         </div>
                                     @endif
 
                                     @if ($selectedLabel)
-                                        {{-- wire:key + x-init: re-focus the field whenever the label changes --}}
+                                        {{-- wire:key + x-init: re-focus the field whenever the head changes --}}
                                         <div wire:key="name-field-{{ $nameLabel }}"
                                              x-init="$nextTick(() => $el.querySelector('input, select')?.focus())">
                                             @if ($selectedLabel->Gelb_Type === 'System')
@@ -327,7 +327,7 @@
                         <table class="w-full text-sm">
                             <thead>
                                 <tr class="{{ $theadRow }}">
-                                    <th class="{{ $th }}">Label</th>
+                                    <th class="{{ $th }}">Head</th>
                                     <th class="{{ $th }}">Name</th>
                                     <th class="{{ $th }}">Parent</th>
                                     <th class="{{ $th }} text-right">Action</th>
@@ -351,7 +351,7 @@
                                 @empty
                                     <tr>
                                         <td colspan="4" class="px-5 py-10 text-center text-muted-foreground">
-                                            {{ $selectedLabel ? 'Add the first name for this label above.' : 'No geographical names yet. Choose a label above to start.' }}
+                                            {{ $selectedLabel ? 'Add the first name for this head above.' : 'No geographical names yet. Choose a head above to start.' }}
                                         </td>
                                     </tr>
                                 @endforelse

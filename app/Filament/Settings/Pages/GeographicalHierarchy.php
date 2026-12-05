@@ -27,19 +27,19 @@ class GeographicalHierarchy extends Page
     #[Locked]
     public string $orgaUin = '';
 
-    public string $tab = 'hierarchy';   // hierarchy | label | name
+    public string $tab = 'hierarchy';   // hierarchy | label (shown as "Geographical Head") | name
 
     // Step 1 - geographical hierarchy
     public ?int $hierParent = null;     // defaults to Primary
     public string $hierName = '';
 
-    // Step 2 - geographical label (one per hierarchy)
+    // Step 2 - geographical head (one per hierarchy)
     public ?int $labelHier = null;
     public string $labelName = '';
     public string $labelType = 'Self';
     public ?string $labelSource = null;
 
-    // Step 3 - geographical name (many per label)
+    // Step 3 - geographical name (many per head)
     public ?int $nameLabel = null;
     public string $nameText = '';
     public ?int $nameParent = null;
@@ -136,12 +136,12 @@ class GeographicalHierarchy extends Page
             $this->labelHier = null;
             $this->labelName = '';
             $this->labelSource = null;
-        }, 'Geographical label created');
+        }, 'Geographical head created');
     }
 
     public function deleteLabel(int $uin): void
     {
-        $this->run(fn() => $this->svc()->deleteLabel((int) $this->orgaUin, $uin), 'Geographical label deleted');
+        $this->run(fn() => $this->svc()->deleteLabel((int) $this->orgaUin, $uin), 'Geographical head deleted');
     }
 
     // ---- Step 3
@@ -157,7 +157,7 @@ class GeographicalHierarchy extends Page
                 $this->nameSourceUin,
             );
             $this->nameText = '';
-            $this->nameSourceUin = null;   // keep label + parent so several names can be added in a row
+            $this->nameSourceUin = null;   // keep head + parent so several names can be added in a row
         }, 'Geographical name added');
     }
 
@@ -179,17 +179,21 @@ class GeographicalHierarchy extends Page
         $labelledHeads = $labels->pluck('Gehy_UIN')->all();
 
         return [
-            'heads'         => $heads,
-            'headCount'     => $heads->where('Gehy_Syst', 0)->count(),
+            'heads'          => $heads,
+            'headCount'      => $heads->where('Gehy_Syst', 0)->count(),
             'availableHeads' => $heads->filter(fn($h) => ! $h->Gehy_Syst && ! in_array($h->Gehy_UIN, $labelledHeads)),
-            'labels'        => $labels,
-            'sources'       => $svc->systemSources(),
-            'selectedLabel' => $selectedLabel,
-            'scope'         => $selectedLabel ? $svc->parentScope($orga, (int) $selectedLabel->Gelb_UIN) : ['needed' => false, 'parent_head' => null, 'parent_label' => null, 'options' => collect()],
-            'sourceOptions' => $selectedLabel && $selectedLabel->Gelb_Type === 'System' ? $svc->sourceOptions($selectedLabel->Gelb_Srce) : [],
-            'names'         => $this->nameLabel ? $allNames->where('Gelb_UIN', $this->nameLabel)->values() : $allNames,
-            'nameCount'     => $allNames->count(),
-            'tree'          => $svc->tree($orga),
+            'labels'         => $labels,
+            'sources'        => $svc->systemSources(),
+            'selectedLabel'  => $selectedLabel,
+            'scope'          => $selectedLabel
+                ? $svc->parentScope($orga, (int) $selectedLabel->Gelb_UIN)
+                : ['needed' => false, 'parent_head' => null, 'parent_label' => null, 'options' => collect()],
+            'sourceOptions'  => $selectedLabel && $selectedLabel->Gelb_Type === 'System'
+                ? $svc->sourceOptions($selectedLabel->Gelb_Srce)
+                : [],
+            'names'          => $this->nameLabel ? $allNames->where('Gelb_UIN', $this->nameLabel)->values() : $allNames,
+            'nameCount'      => $allNames->count(),
+            'tree'           => $svc->tree($orga),
         ];
     }
 }

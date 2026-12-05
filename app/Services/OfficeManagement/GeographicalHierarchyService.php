@@ -10,7 +10,7 @@ class GeographicalHierarchyService
 {
     private const ACTIVE = 100201;
     private const HIER   = 'tbl_mast_geog_hier';
-    private const LABL   = 'tbl_mast_geog_labl';
+    private const LABL   = 'tbl_mast_geog_labl';   // "Geographical Head" in the UI
     private const NAME   = 'tbl_mast_geog_name';
 
     // ---------- System master (KEEP your existing implementations of these two) ----------
@@ -43,10 +43,7 @@ class GeographicalHierarchyService
         }
 
         $id = DB::table(self::HIER)->insertGetId([
-            'Orga_UIN' => $orga,
-            'Parn_Gehy_UIN' => 0,
-            'Gehy_Name' => 'Primary',
-            'Gehy_Syst' => 1,
+            'Orga_UIN' => $orga, 'Parn_Gehy_UIN' => 0, 'Gehy_Name' => 'Primary', 'Gehy_Syst' => 1,
         ] + $this->now($user));
 
         return DB::table(self::HIER)->where('Gehy_UIN', $id)->first();
@@ -63,7 +60,7 @@ class GeographicalHierarchyService
             ->orderBy('h.Gehy_UIN')
             ->get(['h.*', 'p.Gehy_Name as Parn_Name']);
 
-        $byParent = $all->groupBy(fn($r) => (int) $r->Parn_Gehy_UIN);
+        $byParent = $all->groupBy(fn ($r) => (int) $r->Parn_Gehy_UIN);
         $out      = collect();
 
         $walk = function (int $parent, int $depth) use (&$walk, $byParent, $out) {
@@ -98,10 +95,7 @@ class GeographicalHierarchyService
         }
 
         DB::table(self::HIER)->insert([
-            'Orga_UIN' => $orga,
-            'Parn_Gehy_UIN' => $parent,
-            'Gehy_Name' => $name,
-            'Gehy_Syst' => 0,
+            'Orga_UIN' => $orga, 'Parn_Gehy_UIN' => $parent, 'Gehy_Name' => $name, 'Gehy_Syst' => 0,
         ] + $this->now($user));
     }
 
@@ -119,13 +113,13 @@ class GeographicalHierarchyService
             throw new DomainException('Delete the hierarchies under it first.');
         }
         if (DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gehy_UIN', $uin)->exists()) {
-            throw new DomainException('Delete its label first.');
+            throw new DomainException('Delete its head first.');
         }
 
         DB::table(self::HIER)->where('Gehy_UIN', $uin)->delete();
     }
 
-    // ---------- Step 2: geographical label (one per hierarchy) ----------
+    // ---------- Step 2: geographical head (one per hierarchy) ----------
 
     public function labels(int $orga): Collection
     {
@@ -141,7 +135,7 @@ class GeographicalHierarchyService
         $name = trim($name);
 
         if ($name === '' || mb_strlen($name) > 100) {
-            throw new DomainException('Enter a geographical label (max 100 characters).');
+            throw new DomainException('Enter a geographical head (max 100 characters).');
         }
 
         $head = DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Gehy_UIN', $hier)->first();
@@ -150,7 +144,7 @@ class GeographicalHierarchyService
             throw new DomainException('Select a geographical hierarchy.');
         }
         if (DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gehy_UIN', $hier)->exists()) {
-            throw new DomainException('This hierarchy already has a label. Only one is allowed.');
+            throw new DomainException('This hierarchy already has a head. Only one is allowed.');
         }
         if (! in_array($type, ['Self', 'System'], true)) {
             throw new DomainException('Invalid type.');
@@ -160,10 +154,7 @@ class GeographicalHierarchyService
         }
 
         DB::table(self::LABL)->insert([
-            'Orga_UIN' => $orga,
-            'Gehy_UIN' => $hier,
-            'Gelb_Name' => $name,
-            'Gelb_Type' => $type,
+            'Orga_UIN' => $orga, 'Gehy_UIN' => $hier, 'Gelb_Name' => $name, 'Gelb_Type' => $type,
             'Gelb_Srce' => $type === 'System' ? $source : null,
         ] + $this->now($user));
     }
@@ -171,13 +162,13 @@ class GeographicalHierarchyService
     public function deleteLabel(int $orga, int $uin): void
     {
         if (DB::table(self::NAME)->where('Orga_UIN', $orga)->where('Gelb_UIN', $uin)->exists()) {
-            throw new DomainException('Delete the geographical names under this label first.');
+            throw new DomainException('Delete the geographical names under this head first.');
         }
 
         DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $uin)->delete();
     }
 
-    // ---------- Step 3: geographical name (many per label) ----------
+    // ---------- Step 3: geographical name (many per head) ----------
 
     public function names(int $orga): Collection
     {
@@ -226,10 +217,10 @@ class GeographicalHierarchyService
         $label = DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $labelUin)->first();
 
         if (! $label) {
-            throw new DomainException('Select a geographical label.');
+            throw new DomainException('Select a geographical head.');
         }
 
-        // System label: the name comes from the master
+        // System head: the name comes from the master
         if ($label->Gelb_Type === 'System') {
             $options = $this->sourceOptions($label->Gelb_Srce);
 
@@ -247,13 +238,13 @@ class GeographicalHierarchyService
             throw new DomainException('Enter a geographical name (max 150 characters).');
         }
 
-        // Parent rule: must be a name of the parent hierarchy's label
+        // Parent rule: must be a name of the parent hierarchy's head
         $scope  = $this->parentScope($orga, $labelUin);
         $parent = 0;
 
         if ($scope['needed']) {
             if (! $scope['parent_label']) {
-                throw new DomainException('Create the label for "' . $scope['parent_head'] . '" first.');
+                throw new DomainException('Create the head for "' . $scope['parent_head'] . '" first.');
             }
             if (! $parentName || ! $scope['options']->contains('Genm_UIN', $parentName)) {
                 throw new DomainException('Select the parent under "' . $scope['parent_head'] . '".');
@@ -269,11 +260,8 @@ class GeographicalHierarchyService
         }
 
         DB::table(self::NAME)->insert([
-            'Orga_UIN' => $orga,
-            'Gelb_UIN' => $labelUin,
-            'Parn_Genm_UIN' => $parent,
-            'Genm_Name' => $name,
-            'Genm_Srce_UIN' => $sourceUin,
+            'Orga_UIN' => $orga, 'Gelb_UIN' => $labelUin, 'Parn_Genm_UIN' => $parent,
+            'Genm_Name' => $name, 'Genm_Srce_UIN' => $sourceUin,
         ] + $this->now($user));
     }
 
@@ -296,7 +284,7 @@ class GeographicalHierarchyService
             ->orderBy('n.Genm_Name')
             ->get(['n.Genm_UIN', 'n.Parn_Genm_UIN', 'n.Genm_Name', 'l.Gelb_Name']);
 
-        $byParent = $rows->groupBy(fn($r) => (int) $r->Parn_Genm_UIN);
+        $byParent = $rows->groupBy(fn ($r) => (int) $r->Parn_Genm_UIN);
         $out      = [['name' => 'Primary', 'label' => 'System', 'depth' => 0]];
 
         $walk = function (int $parent, int $depth) use (&$walk, $byParent, &$out) {
