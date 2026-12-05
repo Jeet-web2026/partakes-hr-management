@@ -13,18 +13,37 @@ class GeographicalHierarchyService
     private const LABL   = 'tbl_mast_geog_labl';   // "Geographical Head" in the UI
     private const NAME   = 'tbl_mast_geog_name';
 
-    // ---------- System master (KEEP your existing implementations of these two) ----------
+    // ---------- System master ----------
 
     /** @return array<string,string> key => label */
     public function systemSources(): array
     {
-        return []; // paste your existing body
+        return [
+            'country'  => 'Country',
+            'state'    => 'State',
+            'district' => 'District',
+            'pincode'  => 'Pincode',
+        ];
     }
 
     /** @return array<int|string,string> source row UIN => name */
     public function sourceOptions(?string $key): array
     {
-        return []; // paste your existing body
+        // key => [table, id column, name column]  (replace with your real master tables)
+        $map = [
+            'country'  => ['tbl_mast_country',  'Cntr_UIN', 'Cntr_Name'],
+            'state'    => ['tbl_mast_state',    'Stat_UIN', 'Stat_Name'],
+            'district' => ['tbl_mast_district', 'Dist_UIN', 'Dist_Name'],
+            'pincode'  => ['tbl_mast_pincode',  'Pinc_UIN', 'Pinc_Code'],
+        ];
+
+        if (! $key || ! isset($map[$key])) {
+            return [];
+        }
+
+        [$table, $id, $name] = $map[$key];
+
+        return DB::table($table)->orderBy($name)->pluck($name, $id)->all();
     }
 
     private function now(int $user): array
@@ -32,8 +51,9 @@ class GeographicalHierarchyService
         return ['Stau_UIN' => self::ACTIVE, 'CrBy' => $user, 'CrOn' => now()];
     }
 
-    // ---------- Primary (system generated, one per organisation) ----------
+    // ---------- Primary (system generated, seeded for every organisation) ----------
 
+    /** Returns the seeded Primary row; creates it only if an organisation is missing it. */
     public function ensurePrimary(int $orga, int $user): object
     {
         $row = DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Gehy_Syst', 1)->first();
@@ -50,6 +70,12 @@ class GeographicalHierarchyService
         ] + $this->now($user));
 
         return DB::table(self::HIER)->where('Gehy_UIN', $id)->first();
+    }
+
+    /** UIN of Primary for this organisation (default value of the "Under" dropdown) */
+    public function primaryUin(int $orga, int $user): int
+    {
+        return (int) $this->ensurePrimary($orga, $user)->Gehy_UIN;
     }
 
     // ---------- Step 1: geographical hierarchy ----------
@@ -78,14 +104,6 @@ class GeographicalHierarchyService
         return $out;
     }
 
-    /** UIN of the last hierarchy in the chain (Primary when nothing is created yet) */
-    public function leafUin(int $orga, int $user): int
-    {
-        $this->ensurePrimary($orga, $user);
-
-        return (int) $this->hierarchies($orga)->last()->Gehy_UIN;
-    }
-
     public function createHierarchy(int $orga, int $user, int $parent, string $name): int
     {
         $name = trim($name);
@@ -94,12 +112,17 @@ class GeographicalHierarchyService
             throw new DomainException('Enter a geographical hierarchy name (max 100 characters).');
         }
 
-        if (! DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Gehy_UIN', $parent)->exists()) {
+        $parentRow = DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Gehy_UIN', $parent)->first();
+
+        if (! $parentRow) {
             throw new DomainException('Select a valid parent.');
         }
 
-        // one parent -> one child hierarchy
-        if (DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Parn_Gehy_UIN', $parent)->exists()) {
+        // one parent -> one child hierarchy, except Primary which can have many
+        if (
+            ! $parentRow->Gehy_Syst
+            && DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Parn_Gehy_UIN', $parent)->exists()
+        ) {
             throw new DomainException('This hierarchy already has one hierarchy under it. Only one is allowed.');
         }
 
@@ -146,6 +169,11 @@ class GeographicalHierarchyService
     {
         $name = trim($name);
 
+        // The UI calls it "Administrator"; the database stores it as "Self".
+        if ($type === 'Administrator') {
+            $type = 'Self';
+        }
+
         if ($name === '' || mb_strlen($name) > 100) {
             throw new DomainException('Enter a geographical head (max 100 characters).');
         }
@@ -159,7 +187,7 @@ class GeographicalHierarchyService
             throw new DomainException('This hierarchy already has a head. Only one is allowed.');
         }
         if (! in_array($type, ['Self', 'System'], true)) {
-            throw new DomainException('Invalid type.');
+            throw new DomainException('Invalid mode.');
         }
         if ($type === 'System' && ! array_key_exists((string) $source, $this->systemSources())) {
             throw new DomainException('Select a system master.');
@@ -235,7 +263,7 @@ class GeographicalHierarchyService
             throw new DomainException('Select a geographical head.');
         }
 
-        // System head: the name comes from the master
+        // System head: the name comes from the master (Country, State, District, Pincode...)
         if ($label->Gelb_Type === 'System') {
             $options = $this->sourceOptions($label->Gelb_Srce);
 
@@ -244,6 +272,7 @@ class GeographicalHierarchyService
             }
             $name = $options[$sourceUin];
         } else {
+            // Administrator head: the name is typed in a textbox
             $sourceUin = null;
         }
 

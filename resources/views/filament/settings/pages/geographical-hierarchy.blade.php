@@ -178,9 +178,14 @@
                             <div>
                                 <label for="labelType" class="{{ $label }}">Mode</label>
                                 <select id="labelType" wire:model.live="labelType" class="{{ $input }}">
-                                    <option value="Administrator">Administrator</option>
+                                    <option value="Self">Administrator</option>
                                     <option value="System">System</option>
                                 </select>
+                                <p class="{{ $hint }}">
+                                    {{ $labelType === 'System'
+                                        ? 'Names will be picked from a system master (Country, State, District, Pincode…).'
+                                        : 'Names will be typed in manually.' }}
+                                </p>
                             </div>
 
                             @if ($labelType === 'System')
@@ -224,7 +229,11 @@
                             <tr wire:key="label-{{ $l->Gelb_UIN }}" class="{{ $trRow }}">
                                 <td class="{{ $td }}">{{ $l->Gehy_Name }}</td>
                                 <td class="{{ $td }}"><span class="{{ $pill }}">{{ $l->Gelb_Name }}</span></td>
-                                <td class="{{ $td }}"><span class="{{ $l->Gelb_Type === 'System' ? $pill : $pillGray }}">{{ $l->Gelb_Type }}</span></td>
+                                <td class="{{ $td }}">
+                                    <span class="{{ $l->Gelb_Type === 'System' ? $pill : $pillGray }}">
+                                        {{ $l->Gelb_Type === 'System' ? 'System' : 'Administrator' }}
+                                    </span>
+                                </td>
                                 <td class="{{ $td }} text-muted-foreground">{{ $sources[$l->Gelb_Srce] ?? '—' }}</td>
                                 <td class="{{ $td }} text-right">
                                     <button type="button"
@@ -272,7 +281,10 @@
                                 <select id="nameLabel" wire:model.live="nameLabel" class="{{ $input }}">
                                     <option value="">Select…</option>
                                     @foreach ($labels as $l)
-                                    <option value="{{ $l->Gelb_UIN }}">{{ $l->Gelb_Name }} · {{ $l->Gehy_Name }}</option>
+                                    <option value="{{ $l->Gelb_UIN }}">
+                                        {{ $l->Gelb_Name }} · {{ $l->Gehy_Name }}
+                                        ({{ $l->Gelb_Type === 'System' ? 'System' : 'Administrator' }})
+                                    </option>
                                     @endforeach
                                 </select>
                             </div>
@@ -293,11 +305,11 @@
                             @endif
 
                             @if ($selectedLabel)
-                            {{-- wire:key + x-init: re-focus the field whenever the head changes --}}
+                            {{-- Administrator => textbox, System => select (Country, State, District, Pincode...) --}}
                             <div wire:key="name-field-{{ $nameLabel }}"
                                 x-init="$nextTick(() => $el.querySelector('input, select')?.focus())">
                                 @if ($selectedLabel->Gelb_Type === 'System')
-                                <label for="nameSourceUin" class="{{ $label }}">{{ $selectedLabel->Gelb_Name }} <span class="font-normal text-muted-foreground">· from master</span></label>
+                                <label for="nameSourceUin" class="{{ $label }}">{{ $selectedLabel->Gelb_Name }} <span class="font-normal text-muted-foreground">· from {{ $sources[$selectedLabel->Gelb_Srce] ?? 'master' }} master</span></label>
                                 <select id="nameSourceUin" wire:model="nameSourceUin" class="{{ $input }}">
                                     <option value="">Select…</option>
                                     @foreach ($sourceOptions as $uin => $name)

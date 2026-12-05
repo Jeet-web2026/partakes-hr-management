@@ -29,14 +29,14 @@ class GeographicalHierarchy extends Page
 
     public string $tab = 'hierarchy';   // hierarchy | label (shown as "Geographical Head") | name
 
-    // Step 1 - geographical hierarchy (built as one chain: Primary -> A -> B -> ...)
-    public ?int $hierParent = null;     // always the end of the chain
+    // Step 1 - geographical hierarchy (Primary can have many children, every other hierarchy only one)
+    public ?int $hierParent = null;     // selected "Under" value, Primary by default
     public string $hierName = '';
 
     // Step 2 - geographical head (one per hierarchy)
     public ?int $labelHier = null;
     public string $labelName = '';
-    public string $labelType = 'Self';
+    public string $labelType = 'Self';   // Self (shown as "Administrator") | System
     public ?string $labelSource = null;
 
     // Step 3 - geographical name (many per head)
@@ -55,7 +55,7 @@ class GeographicalHierarchy extends Page
             return;
         }
 
-        $this->hierParent = $this->svc()->leafUin((int) $this->orgaUin, (int) $this->userUin);
+        $this->hierParent = $this->svc()->primaryUin((int) $this->orgaUin, (int) $this->userUin);
     }
 
     #[On('company-switched')]
@@ -64,11 +64,18 @@ class GeographicalHierarchy extends Page
         $this->orgaUin = (string) Session::get('selected_orga_uin');
 
         $this->reset([
-            'hierName', 'labelHier', 'labelName', 'labelType', 'labelSource',
-            'nameLabel', 'nameText', 'nameParent', 'nameSourceUin',
+            'hierName',
+            'labelHier',
+            'labelName',
+            'labelType',
+            'labelSource',
+            'nameLabel',
+            'nameText',
+            'nameParent',
+            'nameSourceUin',
         ]);
 
-        $this->hierParent = $this->svc()->leafUin((int) $this->orgaUin, (int) $this->userUin);
+        $this->hierParent = $this->svc()->primaryUin((int) $this->orgaUin, (int) $this->userUin);
     }
 
     private function svc(): GeographicalHierarchyService
@@ -89,8 +96,16 @@ class GeographicalHierarchy extends Page
         }
     }
 
-    public function updatedLabelType(): void  { $this->labelSource = null; }
-    public function updatedNameLabel(): void  { $this->nameText = ''; $this->nameParent = null; $this->nameSourceUin = null; }
+    public function updatedLabelType(): void
+    {
+        $this->labelSource = null;
+    }
+    public function updatedNameLabel(): void
+    {
+        $this->nameText = '';
+        $this->nameParent = null;
+        $this->nameSourceUin = null;
+    }
 
     // ---- Step 1
     public function saveHierarchy(): void
@@ -98,7 +113,7 @@ class GeographicalHierarchy extends Page
         $this->run(function () {
             $newUin = $this->svc()->createHierarchy((int) $this->orgaUin, (int) $this->userUin, (int) $this->hierParent, $this->hierName);
             $this->hierName   = '';
-            $this->hierParent = $newUin;   // the new hierarchy is now the end of the chain
+            $this->hierParent = $newUin;   // continue the chain under the hierarchy just created
         }, 'Geographical hierarchy created');
     }
 
@@ -106,7 +121,7 @@ class GeographicalHierarchy extends Page
     {
         $this->run(function () use ($uin) {
             $this->svc()->deleteHierarchy((int) $this->orgaUin, $uin);
-            $this->hierParent = $this->svc()->leafUin((int) $this->orgaUin, (int) $this->userUin);
+            $this->hierParent = $this->svc()->primaryUin((int) $this->orgaUin, (int) $this->userUin);
         }, 'Geographical hierarchy deleted');
     }
 
@@ -115,18 +130,23 @@ class GeographicalHierarchy extends Page
     {
         $this->run(function () {
             $this->svc()->createLabel(
-                (int) $this->orgaUin, (int) $this->userUin,
-                (int) $this->labelHier, $this->labelName, $this->labelType, $this->labelSource,
+                (int) $this->orgaUin,
+                (int) $this->userUin,
+                (int) $this->labelHier,
+                $this->labelName,
+                $this->labelType,
+                $this->labelSource,
             );
-            $this->labelHier = null;
-            $this->labelName = '';
+            $this->labelHier   = null;
+            $this->labelName   = '';
+            $this->labelType   = 'Self';   // next head starts as Administrator
             $this->labelSource = null;
         }, 'Geographical head created');
     }
 
     public function deleteLabel(int $uin): void
     {
-        $this->run(fn () => $this->svc()->deleteLabel((int) $this->orgaUin, $uin), 'Geographical head deleted');
+        $this->run(fn() => $this->svc()->deleteLabel((int) $this->orgaUin, $uin), 'Geographical head deleted');
     }
 
     // ---- Step 3
@@ -134,8 +154,12 @@ class GeographicalHierarchy extends Page
     {
         $this->run(function () {
             $this->svc()->createName(
-                (int) $this->orgaUin, (int) $this->userUin,
-                (int) $this->nameLabel, $this->nameText, $this->nameParent, $this->nameSourceUin,
+                (int) $this->orgaUin,
+                (int) $this->userUin,
+                (int) $this->nameLabel,
+                $this->nameText,
+                $this->nameParent,
+                $this->nameSourceUin,
             );
             $this->nameText = '';
             $this->nameSourceUin = null;   // keep head + parent so several names can be added in a row
@@ -144,13 +168,16 @@ class GeographicalHierarchy extends Page
 
     public function deleteName(int $uin): void
     {
-        $this->run(fn () => $this->svc()->deleteName((int) $this->orgaUin, $uin), 'Geographical name deleted');
+        $this->run(fn() => $this->svc()->deleteName((int) $this->orgaUin, $uin), 'Geographical name deleted');
     }
 
     protected function getViewData(): array
     {
         $svc  = $this->svc();
         $orga = (int) $this->orgaUin;
+
+        // Primary is seeded for every organisation; this only guards against a missing row
+        $svc->ensurePrimary($orga, (int) $this->userUin);
 
         $heads    = $svc->hierarchies($orga);
         $labels   = $svc->labels($orga);
@@ -162,9 +189,12 @@ class GeographicalHierarchy extends Page
         return [
             'heads'          => $heads,
             'headCount'      => $heads->where('Gehy_Syst', 0)->count(),
-            // one parent -> one child: only the end of the chain can take a new hierarchy
-            'parentChoices'  => $heads->filter(fn ($h) => ! $heads->contains('Parn_Gehy_UIN', $h->Gehy_UIN))->values(),
-            'availableHeads' => $heads->filter(fn ($h) => ! $h->Gehy_Syst && ! in_array($h->Gehy_UIN, $labelledHeads)),
+            // Primary is always listed (many children allowed);
+            // every other hierarchy is listed only while it has no child (one to one)
+            'parentChoices'  => $heads->filter(
+                fn($h) => $h->Gehy_Syst || ! $heads->contains('Parn_Gehy_UIN', $h->Gehy_UIN)
+            )->values(),
+            'availableHeads' => $heads->filter(fn($h) => ! $h->Gehy_Syst && ! in_array($h->Gehy_UIN, $labelledHeads)),
             'labels'         => $labels,
             'sources'        => $svc->systemSources(),
             'selectedLabel'  => $selectedLabel,
