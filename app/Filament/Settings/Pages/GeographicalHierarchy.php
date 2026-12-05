@@ -2,51 +2,91 @@
 
 namespace App\Filament\Settings\Pages;
 
+use App\Filament\Candidatemanagement\Pages\Common\HasCompanyHeader;
 use App\Services\OfficeManagement\GeographicalHierarchyService;
 use BackedEnum;
 use DomainException;
-use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Session;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
+use Throwable;
 
 class GeographicalHierarchy extends Page
 {
+    use HasCompanyHeader;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-globe-alt';
     protected static ?string $navigationLabel = 'Geographical Hierarchy';
-    protected static ?string $title           = 'Geographical Hierarchy';
     protected static ?string $slug            = 'geographical-hierarchy';
     protected string $view                    = 'filament.settings.pages.geographical-hierarchy';
 
-    public string $tab = 'layers';   // layers | values | relations
+    // NOTE: no static $title here. OfficeLevels has none, so the company
+    // header trait supplies the heading. A static title overrides it.
 
-    // Step 1 - layer form
+    #[Locked]
+    public string $userUin = '';
+
+    #[Locked]
+    public string $orgaUin = '';
+
+    public string $tab = 'layers';   // layers | values | relations (internal keys, labels are renamed in the view)
+
+    // Step 1 - geographical hierarchy form
     public ?int $layerLevel = 1;
     public string $layerName = '';
     public string $layerType = 'Self';
     public ?string $layerSource = null;
 
-    // Step 2 - value form
+    // Step 2 - geographical label form
     public ?int $valueLayer = null;
     public string $valueName = '';
     public ?int $valueSourceUin = null;
 
-    // Step 3 - relation form
+    // Step 3 - geographical name form
     public ?int $childLayer = null;
     public ?int $childValue = null;
     public ?int $parentLayer = null;
     public ?int $parentValue = null;
+
+    public function mount(): void
+    {
+        $this->userUin = (string) Session::get('partaker_user_uin');
+        $this->orgaUin = (string) Session::get('selected_orga_uin');
+
+        if (! $this->userUin || ! $this->orgaUin) {
+            $this->redirect(route('home'));
+        }
+    }
+
+    // Same event OfficeLevels listens to, so the header + data follow the company switcher
+    #[On('company-switched')]
+    public function refreshOrganisation(): void
+    {
+        $this->orgaUin = (string) Session::get('selected_orga_uin');
+
+        $this->reset([
+            'layerName', 'layerSource', 'valueLayer', 'valueName', 'valueSourceUin',
+            'childLayer', 'childValue', 'parentLayer', 'parentValue',
+        ]);
+    }
 
     private function svc(): GeographicalHierarchyService
     {
         return app(GeographicalHierarchyService::class);
     }
 
+    // Uses session()->now so <x-globalresponse /> shows the message (same as OfficeLevels)
     private function run(callable $fn, string $ok): void
     {
         try {
             $fn();
-            Notification::make()->title($ok)->success()->send();
+            session()->now('success', $ok);
         } catch (DomainException $e) {
-            Notification::make()->title($e->getMessage())->danger()->send();
+            session()->now('error', $e->getMessage());
+        } catch (Throwable $e) {
+            report($e);
+            session()->now('error', 'Something went wrong. Please try again.');
         }
     }
 
@@ -64,12 +104,12 @@ class GeographicalHierarchy extends Page
             ]);
             $this->layerName = '';
             $this->layerSource = null;
-        }, 'Layer created');
+        }, 'Geographical hierarchy created');
     }
 
     public function deleteLayer(int $uin): void
     {
-        $this->run(fn () => $this->svc()->deleteLayer($uin), 'Layer deleted');
+        $this->run(fn () => $this->svc()->deleteLayer($uin), 'Geographical hierarchy deleted');
     }
 
     public function saveValue(): void
@@ -80,12 +120,12 @@ class GeographicalHierarchy extends Page
             ]);
             $this->valueName = '';
             $this->valueSourceUin = null;
-        }, 'Value added');
+        }, 'Geographical label added');
     }
 
     public function deleteValue(int $uin): void
     {
-        $this->run(fn () => $this->svc()->deleteValue($uin), 'Value deleted');
+        $this->run(fn () => $this->svc()->deleteValue($uin), 'Geographical label deleted');
     }
 
     public function saveRelation(): void
@@ -93,12 +133,12 @@ class GeographicalHierarchy extends Page
         $this->run(function () {
             $this->svc()->createRelation((int) $this->parentValue, (int) $this->childValue);
             $this->childValue = null;
-        }, 'Relation saved');
+        }, 'Geographical name saved');
     }
 
     public function deleteRelation(int $uin): void
     {
-        $this->run(fn () => $this->svc()->deleteRelation($uin), 'Relation removed');
+        $this->run(fn () => $this->svc()->deleteRelation($uin), 'Geographical name removed');
     }
 
     protected function getViewData(): array
