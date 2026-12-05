@@ -183,22 +183,10 @@
                                 </select>
                                 <p class="{{ $hint }}">
                                     {{ $labelType === 'System'
-                                        ? 'Names will be picked from a system master (Country, State, District, Pincode…).'
+                                        ? 'The system master (Country, State, District, Pincode…) is chosen when you add names in step 3.'
                                         : 'Names will be typed in manually.' }}
                                 </p>
                             </div>
-
-                            @if ($labelType === 'System')
-                            <div>
-                                <label for="labelSource" class="{{ $label }}">System master</label>
-                                <select id="labelSource" wire:model="labelSource" class="{{ $input }}">
-                                    <option value="">Select…</option>
-                                    @foreach ($sources as $key => $text)
-                                    <option value="{{ $key }}">{{ $text }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            @endif
                         </div>
 
                         <button type="submit" wire:loading.attr="disabled" wire:target="saveLabel" class="{{ $btn }}">
@@ -220,7 +208,6 @@
                                 <th class="{{ $th }}">Hierarchy</th>
                                 <th class="{{ $th }}">Head</th>
                                 <th class="{{ $th }}">Mode</th>
-                                <th class="{{ $th }}">Master</th>
                                 <th class="{{ $th }} text-right">Action</th>
                             </tr>
                         </thead>
@@ -234,7 +221,6 @@
                                         {{ $l->Gelb_Type === 'System' ? 'System' : 'Administrator' }}
                                     </span>
                                 </td>
-                                <td class="{{ $td }} text-muted-foreground">{{ $sources[$l->Gelb_Srce] ?? '—' }}</td>
                                 <td class="{{ $td }} text-right">
                                     <button type="button"
                                         wire:click="deleteLabel({{ $l->Gelb_UIN }})"
@@ -246,7 +232,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="5" class="px-5 py-10 text-center text-muted-foreground">No geographical heads yet.</td>
+                                <td colspan="4" class="px-5 py-10 text-center text-muted-foreground">No geographical heads yet.</td>
                             </tr>
                             @endforelse
                         </tbody>
@@ -305,24 +291,40 @@
                             @endif
 
                             @if ($selectedLabel)
-                            {{-- Administrator => textbox, System => select (Country, State, District, Pincode...) --}}
-                            <div wire:key="name-field-{{ $nameLabel }}"
-                                x-init="$nextTick(() => $el.querySelector('input, select')?.focus())">
-                                @if ($selectedLabel->Gelb_Type === 'System')
-                                <label for="nameSourceUin" class="{{ $label }}">{{ $selectedLabel->Gelb_Name }} <span class="font-normal text-muted-foreground">· from {{ $sources[$selectedLabel->Gelb_Srce] ?? 'master' }} master</span></label>
+                            @if ($selectedLabel->Gelb_Type === 'System')
+                            {{-- System head => choose the system master here, then a value from it --}}
+                            <div wire:key="name-source-{{ $nameLabel }}"
+                                x-init="$nextTick(() => $el.querySelector('select')?.focus())">
+                                <label for="nameSource" class="{{ $label }}">System master</label>
+                                <select id="nameSource" wire:model.live="nameSource" class="{{ $input }}">
+                                    <option value="">Select…</option>
+                                    @foreach ($sources as $key => $text)
+                                    <option value="{{ $key }}">{{ $text }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            @if ($nameSource)
+                            <div wire:key="name-value-{{ $nameLabel }}-{{ $nameSource }}">
+                                <label for="nameSourceUin" class="{{ $label }}">{{ $selectedLabel->Gelb_Name }} <span class="font-normal text-muted-foreground">· from {{ $sources[$nameSource] ?? 'master' }} master</span></label>
                                 <select id="nameSourceUin" wire:model="nameSourceUin" class="{{ $input }}">
                                     <option value="">Select…</option>
                                     @foreach ($sourceOptions as $uin => $name)
                                     <option value="{{ $uin }}">{{ $name }}</option>
                                     @endforeach
                                 </select>
-                                @else
+                            </div>
+                            @endif
+                            @else
+                            {{-- Administrator head => textbox --}}
+                            <div wire:key="name-field-{{ $nameLabel }}"
+                                x-init="$nextTick(() => $el.querySelector('input')?.focus())">
                                 <label for="nameText" class="{{ $label }}">{{ $selectedLabel->Gelb_Name }} name</label>
                                 <input id="nameText" type="text" wire:model="nameText" maxlength="150"
                                     placeholder="e.g. East Continental" class="{{ $input }}">
                                 <p class="{{ $hint }}">Press Enter to add and keep typing.</p>
-                                @endif
                             </div>
+                            @endif
                             @endif
                         </div>
 

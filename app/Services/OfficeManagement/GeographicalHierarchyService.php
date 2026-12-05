@@ -8,10 +8,13 @@ use Illuminate\Support\Facades\DB;
 
 class GeographicalHierarchyService
 {
-    private const ACTIVE = 100201;
-    private const HIER   = 'tbl_mast_geog_hier';
-    private const LABL   = 'tbl_mast_geog_labl';   // "Geographical Head" in the UI
-    private const NAME   = 'tbl_mast_geog_name';
+    private const ACTIVE      = 100201;
+    private const HIER        = 'tbl_mast_geog_hier';
+    private const LABL        = 'tbl_mast_geog_labl';   // "Geographical Head" in the UI
+    private const NAME        = 'tbl_mast_geog_name';
+
+    /** The one system-set Primary row (seeded by the migration), shared by every organisation */
+    private const PRIMARY_UIN = 10001;
 
     // ---------- System master ----------
 
@@ -31,10 +34,10 @@ class GeographicalHierarchyService
     {
         // key => [table, id column, name column]  (replace with your real master tables)
         $map = [
-            'country'  => ['tbl_mast_country',  'Cntr_UIN', 'Cntr_Name'],
-            'state'    => ['tbl_mast_state',    'Stat_UIN', 'Stat_Name'],
-            'district' => ['tbl_mast_district', 'Dist_UIN', 'Dist_Name'],
-            'pincode'  => ['tbl_mast_pincode',  'Pinc_UIN', 'Pinc_Code'],
+            'country'  => ['tbl_mast_cutr',  'Admn_Cutr_Mast_UIN', 'Name'],
+            'state'    => ['tbl_mast_stat',    'Stat_UIN', 'Stat_Comp_Name'],
+            'district' => ['tbl_mast_dist', 'Dist_UIN', 'Dist_Comp_Name'],
+            'pincode'  => ['tbl_mast_pin_code',  'Pin_code_UIN', 'pin_code_No'],
         ];
 
         if (! $key || ! isset($map[$key])) {
@@ -51,28 +54,25 @@ class GeographicalHierarchyService
         return ['Stau_UIN' => self::ACTIVE, 'CrBy' => $user, 'CrOn' => now()];
     }
 
-    // ---------- Primary (system generated, seeded for every organisation) ----------
+    // ---------- Primary (ONE system row, id 10001, used by all organisations) ----------
 
-    /** Returns the seeded Primary row; creates it only if an organisation is missing it. */
+    /**
+     * Returns the shared Primary row. It is seeded by the migration;
+     * the insert below only runs as a safety net if the row is missing.
+     * ($orga is kept so existing callers do not change.)
+     */
     public function ensurePrimary(int $orga, int $user): object
     {
-        $row = DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Gehy_Syst', 1)->first();
+        $row = DB::table(self::HIER)->where('Gehy_UIN', self::PRIMARY_UIN)->first();
 
-        if ($row) {
-            return $row;
+        if (! $row) {
+            throw new \RuntimeException('System Primary (10001) is missing from tbl_mast_geog_hier. Run the migration that seeds it.');
         }
 
-        $id = DB::table(self::HIER)->insertGetId([
-            'Orga_UIN' => $orga,
-            'Parn_Gehy_UIN' => 0,
-            'Gehy_Name' => 'Primary',
-            'Gehy_Syst' => 1,
-        ] + $this->now($user));
-
-        return DB::table(self::HIER)->where('Gehy_UIN', $id)->first();
+        return $row;
     }
 
-    /** UIN of Primary for this organisation (default value of the "Under" dropdown) */
+    /** UIN of Primary (default value of the "Under" dropdown) */
     public function primaryUin(int $orga, int $user): int
     {
         return (int) $this->ensurePrimary($orga, $user)->Gehy_UIN;
@@ -85,7 +85,10 @@ class GeographicalHierarchyService
     {
         $all = DB::table(self::HIER . ' as h')
             ->leftJoin(self::HIER . ' as p', 'p.Gehy_UIN', '=', 'h.Parn_Gehy_UIN')
-            ->where('h.Orga_UIN', $orga)
+            ->where(function ($q) use ($orga) {
+                $q->where('h.Orga_UIN', $orga)                 // this organisation's own hierarchies
+                    ->orWhere('h.Gehy_UIN', self::PRIMARY_UIN);  // + the shared Primary
+            })
             ->orderBy('h.Gehy_UIN')
             ->get(['h.*', 'p.Gehy_Name as Parn_Name']);
 
@@ -112,7 +115,13 @@ class GeographicalHierarchyService
             throw new DomainException('Enter a geographical hierarchy name (max 100 characters).');
         }
 
-        $parentRow = DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Gehy_UIN', $parent)->first();
+        // the parent is either the shared Primary or one of this organisation's own hierarchies
+        $parentRow = DB::table(self::HIER)
+            ->where('Gehy_UIN', $parent)
+            ->where(function ($q) use ($orga) {
+                $q->where('Orga_UIN', $orga)->orWhere('Gehy_UIN', self::PRIMARY_UIN);
+            })
+            ->first();
 
         if (! $parentRow) {
             throw new DomainException('Select a valid parent.');
@@ -127,7 +136,7 @@ class GeographicalHierarchyService
         }
 
         return (int) DB::table(self::HIER)->insertGetId([
-            'Orga_UIN' => $orga,
+            'Orga_UIN' => $orga,                 // the hierarchy belongs to the organisation that creates it
             'Parn_Gehy_UIN' => $parent,
             'Gehy_Name' => $name,
             'Gehy_Syst' => 0,
@@ -136,6 +145,10 @@ class GeographicalHierarchyService
 
     public function deleteHierarchy(int $orga, int $uin): void
     {
+        if ($uin === self::PRIMARY_UIN) {
+            throw new DomainException('Primary is system generated and cannot be deleted.');
+        }
+
         $row = DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Gehy_UIN', $uin)->first();
 
         if (! $row) {
@@ -165,7 +178,7 @@ class GeographicalHierarchyService
             ->get(['l.*', 'h.Gehy_Name', 'h.Parn_Gehy_UIN']);
     }
 
-    public function createLabel(int $orga, int $user, int $hier, string $name, string $type, ?string $source): void
+    public function createLabel(int $orga, int $user, int $hier, string $name, string $type): void
     {
         $name = trim($name);
 
@@ -189,16 +202,14 @@ class GeographicalHierarchyService
         if (! in_array($type, ['Self', 'System'], true)) {
             throw new DomainException('Invalid mode.');
         }
-        if ($type === 'System' && ! array_key_exists((string) $source, $this->systemSources())) {
-            throw new DomainException('Select a system master.');
-        }
 
+        // The system master (Country, State, ...) is NOT chosen here; it is chosen per name in Step 3.
         DB::table(self::LABL)->insert([
             'Orga_UIN' => $orga,
             'Gehy_UIN' => $hier,
             'Gelb_Name' => $name,
             'Gelb_Type' => $type,
-            'Gelb_Srce' => $type === 'System' ? $source : null,
+            'Gelb_Srce' => null,
         ] + $this->now($user));
     }
 
@@ -255,7 +266,7 @@ class GeographicalHierarchyService
         ];
     }
 
-    public function createName(int $orga, int $user, int $labelUin, string $name, ?int $parentName, ?int $sourceUin): void
+    public function createName(int $orga, int $user, int $labelUin, string $name, ?int $parentName, ?string $sourceKey, ?int $sourceUin): void
     {
         $label = DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $labelUin)->first();
 
@@ -263,9 +274,13 @@ class GeographicalHierarchyService
             throw new DomainException('Select a geographical head.');
         }
 
-        // System head: the name comes from the master (Country, State, District, Pincode...)
+        // System head: pick the master (Country, State, District, Pincode...) and then a value from it
         if ($label->Gelb_Type === 'System') {
-            $options = $this->sourceOptions($label->Gelb_Srce);
+            if (! $sourceKey || ! array_key_exists($sourceKey, $this->systemSources())) {
+                throw new DomainException('Select a system master.');
+            }
+
+            $options = $this->sourceOptions($sourceKey);
 
             if (! $sourceUin || ! isset($options[$sourceUin])) {
                 throw new DomainException('Select a value from the master.');
@@ -273,6 +288,7 @@ class GeographicalHierarchyService
             $name = $options[$sourceUin];
         } else {
             // Administrator head: the name is typed in a textbox
+            $sourceKey = null;
             $sourceUin = null;
         }
 
@@ -308,7 +324,8 @@ class GeographicalHierarchyService
             'Gelb_UIN' => $labelUin,
             'Parn_Genm_UIN' => $parent,
             'Genm_Name' => $name,
-            'Genm_Srce_UIN' => $sourceUin,
+            'Genm_Srce' => $sourceKey,        // which master the value came from
+            'Genm_Srce_UIN' => $sourceUin,    // row picked from that master
         ] + $this->now($user));
     }
 

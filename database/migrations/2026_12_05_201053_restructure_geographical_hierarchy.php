@@ -7,6 +7,9 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    /** The one shared, system generated Primary row (same id as GeographicalHierarchyService::PRIMARY_UIN) */
+    private const PRIMARY_UIN = 10001;
+
     private function audit(Blueprint $t): void
     {
         $t->unsignedBigInteger('CrBy')->nullable();
@@ -35,6 +38,19 @@ return new class extends Migration
             $t->index(['Orga_UIN', 'Parn_Gehy_UIN']);
         });
 
+        // Default row: ONE Primary shared by every organisation
+        // (inserted before AUTO_INCREMENT is raised below, so id 10001 is used as is)
+        DB::table('tbl_mast_geog_hier')->insert([
+            'Gehy_UIN'      => self::PRIMARY_UIN,
+            'Orga_UIN'      => 1,
+            'Parn_Gehy_UIN' => 0,
+            'Gehy_Name'     => 'Primary',
+            'Gehy_Syst'     => true,
+            'Stau_UIN'      => 100201,
+            'CrBy'          => 103,
+            'CrOn'          => now(),
+        ]);
+
         // One label per hierarchy
         Schema::create('tbl_mast_geog_labl', function (Blueprint $t) {
             $t->id('Gelb_UIN');
@@ -42,7 +58,7 @@ return new class extends Migration
             $t->unsignedBigInteger('Gehy_UIN');
             $t->string('Gelb_Name', 100);
             $t->enum('Gelb_Type', ['Self', 'System'])->default('Self');
-            $t->string('Gelb_Srce', 50)->nullable();               // key in config/geography.php (System labels only)
+            $t->string('Gelb_Srce', 50)->nullable();               // key in the service's systemSources() (System labels only)
             $t->unsignedBigInteger('Stau_UIN')->default(100201);
             $this->audit($t);
             $t->unique(['Orga_UIN', 'Gehy_UIN']);                  // <- one hierarchy, one label

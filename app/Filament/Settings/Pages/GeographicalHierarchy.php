@@ -37,13 +37,13 @@ class GeographicalHierarchy extends Page
     public ?int $labelHier = null;
     public string $labelName = '';
     public string $labelType = 'Self';   // Self (shown as "Administrator") | System
-    public ?string $labelSource = null;
 
     // Step 3 - geographical name (many per head)
     public ?int $nameLabel = null;
     public string $nameText = '';
     public ?int $nameParent = null;
-    public ?int $nameSourceUin = null;
+    public ?string $nameSource = null;   // System heads: master chosen here (country | state | district | pincode)
+    public ?int $nameSourceUin = null;   // System heads: row picked from that master
 
     public function mount(): void
     {
@@ -68,10 +68,10 @@ class GeographicalHierarchy extends Page
             'labelHier',
             'labelName',
             'labelType',
-            'labelSource',
             'nameLabel',
             'nameText',
             'nameParent',
+            'nameSource',
             'nameSourceUin',
         ]);
 
@@ -96,15 +96,17 @@ class GeographicalHierarchy extends Page
         }
     }
 
-    public function updatedLabelType(): void
-    {
-        $this->labelSource = null;
-    }
     public function updatedNameLabel(): void
     {
         $this->nameText = '';
         $this->nameParent = null;
+        $this->nameSource = null;
         $this->nameSourceUin = null;
+    }
+
+    public function updatedNameSource(): void
+    {
+        $this->nameSourceUin = null;   // new master => pick the value again
     }
 
     // ---- Step 1
@@ -135,12 +137,10 @@ class GeographicalHierarchy extends Page
                 (int) $this->labelHier,
                 $this->labelName,
                 $this->labelType,
-                $this->labelSource,
             );
-            $this->labelHier   = null;
-            $this->labelName   = '';
-            $this->labelType   = 'Self';   // next head starts as Administrator
-            $this->labelSource = null;
+            $this->labelHier = null;
+            $this->labelName = '';
+            $this->labelType = 'Self';   // next head starts as Administrator
         }, 'Geographical head created');
     }
 
@@ -159,10 +159,11 @@ class GeographicalHierarchy extends Page
                 (int) $this->nameLabel,
                 $this->nameText,
                 $this->nameParent,
+                $this->nameSource,
                 $this->nameSourceUin,
             );
             $this->nameText = '';
-            $this->nameSourceUin = null;   // keep head + parent so several names can be added in a row
+            $this->nameSourceUin = null;   // keep head + parent + master so several names can be added in a row
         }, 'Geographical name added');
     }
 
@@ -176,7 +177,7 @@ class GeographicalHierarchy extends Page
         $svc  = $this->svc();
         $orga = (int) $this->orgaUin;
 
-        // Primary is seeded for every organisation; this only guards against a missing row
+        // Primary is the single system row (id 10001); this only checks that it exists
         $svc->ensurePrimary($orga, (int) $this->userUin);
 
         $heads    = $svc->hierarchies($orga);
@@ -201,8 +202,9 @@ class GeographicalHierarchy extends Page
             'scope'          => $selectedLabel
                 ? $svc->parentScope($orga, (int) $selectedLabel->Gelb_UIN)
                 : ['needed' => false, 'parent_head' => null, 'parent_label' => null, 'options' => collect()],
-            'sourceOptions'  => $selectedLabel && $selectedLabel->Gelb_Type === 'System'
-                ? $svc->sourceOptions($selectedLabel->Gelb_Srce)
+            // values of the master chosen in Step 3 (System heads only)
+            'sourceOptions'  => $selectedLabel && $selectedLabel->Gelb_Type === 'System' && $this->nameSource
+                ? $svc->sourceOptions($this->nameSource)
                 : [],
             'names'          => $this->nameLabel ? $allNames->where('Gelb_UIN', $this->nameLabel)->values() : $allNames,
             'nameCount'      => $allNames->count(),
