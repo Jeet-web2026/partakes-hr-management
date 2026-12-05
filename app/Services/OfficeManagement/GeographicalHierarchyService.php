@@ -43,7 +43,10 @@ class GeographicalHierarchyService
         }
 
         $id = DB::table(self::HIER)->insertGetId([
-            'Orga_UIN' => $orga, 'Parn_Gehy_UIN' => 0, 'Gehy_Name' => 'Primary', 'Gehy_Syst' => 1,
+            'Orga_UIN' => $orga,
+            'Parn_Gehy_UIN' => 0,
+            'Gehy_Name' => 'Primary',
+            'Gehy_Syst' => 1,
         ] + $this->now($user));
 
         return DB::table(self::HIER)->where('Gehy_UIN', $id)->first();
@@ -60,7 +63,7 @@ class GeographicalHierarchyService
             ->orderBy('h.Gehy_UIN')
             ->get(['h.*', 'p.Gehy_Name as Parn_Name']);
 
-        $byParent = $all->groupBy(fn ($r) => (int) $r->Parn_Gehy_UIN);
+        $byParent = $all->groupBy(fn($r) => (int) $r->Parn_Gehy_UIN);
         $out      = collect();
 
         $walk = function (int $parent, int $depth) use (&$walk, $byParent, $out) {
@@ -75,7 +78,15 @@ class GeographicalHierarchyService
         return $out;
     }
 
-    public function createHierarchy(int $orga, int $user, int $parent, string $name): void
+    /** UIN of the last hierarchy in the chain (Primary when nothing is created yet) */
+    public function leafUin(int $orga, int $user): int
+    {
+        $this->ensurePrimary($orga, $user);
+
+        return (int) $this->hierarchies($orga)->last()->Gehy_UIN;
+    }
+
+    public function createHierarchy(int $orga, int $user, int $parent, string $name): int
     {
         $name = trim($name);
 
@@ -87,15 +98,16 @@ class GeographicalHierarchyService
             throw new DomainException('Select a valid parent.');
         }
 
-        $dup = DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Parn_Gehy_UIN', $parent)
-            ->whereRaw('LOWER(Gehy_Name) = ?', [mb_strtolower($name)])->exists();
-
-        if ($dup) {
-            throw new DomainException('This parent already has a hierarchy with that name.');
+        // one parent -> one child hierarchy
+        if (DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Parn_Gehy_UIN', $parent)->exists()) {
+            throw new DomainException('This hierarchy already has one hierarchy under it. Only one is allowed.');
         }
 
-        DB::table(self::HIER)->insert([
-            'Orga_UIN' => $orga, 'Parn_Gehy_UIN' => $parent, 'Gehy_Name' => $name, 'Gehy_Syst' => 0,
+        return (int) DB::table(self::HIER)->insertGetId([
+            'Orga_UIN' => $orga,
+            'Parn_Gehy_UIN' => $parent,
+            'Gehy_Name' => $name,
+            'Gehy_Syst' => 0,
         ] + $this->now($user));
     }
 
@@ -110,7 +122,7 @@ class GeographicalHierarchyService
             throw new DomainException('Primary is system generated and cannot be deleted.');
         }
         if (DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Parn_Gehy_UIN', $uin)->exists()) {
-            throw new DomainException('Delete the hierarchies under it first.');
+            throw new DomainException('Delete the hierarchy under it first.');
         }
         if (DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gehy_UIN', $uin)->exists()) {
             throw new DomainException('Delete its head first.');
@@ -154,7 +166,10 @@ class GeographicalHierarchyService
         }
 
         DB::table(self::LABL)->insert([
-            'Orga_UIN' => $orga, 'Gehy_UIN' => $hier, 'Gelb_Name' => $name, 'Gelb_Type' => $type,
+            'Orga_UIN' => $orga,
+            'Gehy_UIN' => $hier,
+            'Gelb_Name' => $name,
+            'Gelb_Type' => $type,
             'Gelb_Srce' => $type === 'System' ? $source : null,
         ] + $this->now($user));
     }
@@ -260,8 +275,11 @@ class GeographicalHierarchyService
         }
 
         DB::table(self::NAME)->insert([
-            'Orga_UIN' => $orga, 'Gelb_UIN' => $labelUin, 'Parn_Genm_UIN' => $parent,
-            'Genm_Name' => $name, 'Genm_Srce_UIN' => $sourceUin,
+            'Orga_UIN' => $orga,
+            'Gelb_UIN' => $labelUin,
+            'Parn_Genm_UIN' => $parent,
+            'Genm_Name' => $name,
+            'Genm_Srce_UIN' => $sourceUin,
         ] + $this->now($user));
     }
 
@@ -284,7 +302,7 @@ class GeographicalHierarchyService
             ->orderBy('n.Genm_Name')
             ->get(['n.Genm_UIN', 'n.Parn_Genm_UIN', 'n.Genm_Name', 'l.Gelb_Name']);
 
-        $byParent = $rows->groupBy(fn ($r) => (int) $r->Parn_Genm_UIN);
+        $byParent = $rows->groupBy(fn($r) => (int) $r->Parn_Genm_UIN);
         $out      = [['name' => 'Primary', 'label' => 'System', 'depth' => 0]];
 
         $walk = function (int $parent, int $depth) use (&$walk, $byParent, &$out) {

@@ -49,7 +49,7 @@
                     <h3 class="text-base font-semibold">Create geographical hierarchy</h3>
                     <p class="mb-4 mt-1 text-sm text-muted-foreground">
                         <span class="font-medium text-white">Primary</span> is system generated. Create your first hierarchy under it;
-                        further hierarchies can sit under Primary or under any hierarchy you have created.
+                        each new hierarchy is then created under the previous one, one at a time.
                     </p>
 
                     <form wire:submit="saveHierarchy" class="space-y-4">
@@ -57,7 +57,7 @@
                             <div>
                                 <label for="hierParent" class="{{ $label }}">Under</label>
                                 <select id="hierParent" wire:model="hierParent" class="{{ $input }}">
-                                    @foreach ($heads as $h)
+                                    @foreach ($parentChoices as $h)
                                     <option value="{{ $h->Gehy_UIN }}">
                                         {{ $h->Parn_Name ? $h->Gehy_Name . ' > ' . $h->Parn_Name : $h->Gehy_Name }}
                                     </option>
@@ -162,7 +162,9 @@
                                 <select id="labelHier" wire:model="labelHier" class="{{ $input }}">
                                     <option value="">Select…</option>
                                     @foreach ($availableHeads as $h)
-                                    <option value="{{ $h->Gehy_UIN }}">{{ str_repeat('— ', $h->depth - 1) }}{{ $h->Gehy_Name }}</option>
+                                    <option value="{{ $h->Gehy_UIN }}">
+                                        {{ $h->Parn_Name ? $h->Gehy_Name . ' > ' . $h->Parn_Name : $h->Gehy_Name }}
+                                    </option>
                                     @endforeach
                                 </select>
                             </div>
