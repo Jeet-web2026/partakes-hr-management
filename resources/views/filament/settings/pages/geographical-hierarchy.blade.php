@@ -1,8 +1,6 @@
 <x-filament-panels::page>
     @php
-        $layerCount    = count($layers);
-        $valueCount    = count($values);
-        $relationCount = count($relations);
+        $labelCount = count($labels);
 
         $card   = 'rounded-xl border border-white/10 bg-card';
         $th     = 'px-5 py-3';
@@ -17,14 +15,12 @@
         $trRow    = 'border-b border-white/5 last:border-0 hover:bg-white/[0.03]';
         $pill     = 'inline-flex items-center rounded border border-[#3c83f6]/30 bg-[#3c83f6]/15 px-2.5 py-0.5 text-xs font-medium text-[#3c83f6]';
         $pillGray = 'inline-flex items-center rounded border border-white/10 bg-white/10 px-2.5 py-0.5 text-xs font-medium text-muted-foreground';
-
-        $pickedChild  = $childValue  ? collect($childValues)->firstWhere('Gevl_UIN', $childValue)  : null;
-        $pickedParent = $parentValue ? collect($parentValues)->firstWhere('Gevl_UIN', $parentValue) : null;
+        $delBtn   = 'inline-flex h-8 w-8 items-center justify-center rounded-full text-red-400 transition hover:bg-white/10';
 
         $tabs = [
-            'layers'    => ['1 · Geographical Hierarchy', $layerCount],
-            'values'    => ['2 · Geographical Label',     $valueCount],
-            'relations' => ['3 · Geographical Name',      $relationCount],
+            'hierarchy' => ['1 · Geographical Hierarchy', $headCount],
+            'label'     => ['2 · Geographical Label',     $labelCount],
+            'name'      => ['3 · Geographical Name',      $nameCount],
         ];
     @endphp
 
@@ -34,9 +30,7 @@
         {{-- ============ STEP NAVIGATION ============ --}}
         <div class="mb-4 flex flex-wrap items-center gap-1 border-b border-white/10">
             @foreach ($tabs as $key => [$text, $count])
-                <button
-                    type="button"
-                    wire:click="$set('tab', '{{ $key }}')"
+                <button type="button" wire:click="$set('tab', '{{ $key }}')"
                     @class([
                         '-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition',
                         'border-[#3c83f6] text-[#3c83f6]' => $tab === $key,
@@ -52,58 +46,34 @@
             <div class="space-y-6 lg:col-span-2">
 
                 {{-- ============ STEP 1 : GEOGRAPHICAL HIERARCHY ============ --}}
-                @if ($tab === 'layers')
+                @if ($tab === 'hierarchy')
                     <div class="{{ $card }} p-5">
                         <h3 class="text-base font-semibold">Create geographical hierarchy</h3>
                         <p class="mb-4 mt-1 text-sm text-muted-foreground">
-                            Levels run 1, 2, 3 … Several hierarchies can share a level (e.g. Country, State and Territory at level 4).
+                            <span class="font-medium text-white">Primary</span> is system generated. Create your first hierarchy under it;
+                            further hierarchies can sit under Primary or under any hierarchy you have created.
                         </p>
 
-                        <form wire:submit="saveLayer" class="space-y-4">
+                        <form wire:submit="saveHierarchy" class="space-y-4">
                             <div class="grid gap-4 sm:grid-cols-2">
                                 <div>
-                                    <label for="layerLevel" class="{{ $label }}">Hierarchy level</label>
-                                    <input id="layerLevel" type="number" min="1" wire:model="layerLevel" class="{{ $input }}">
-                                    <p class="{{ $hint }}">
-                                        Next new level is {{ $nextLevel }}.
-                                        @if ((int) $layerLevel !== (int) $nextLevel)
-                                            <button type="button" wire:click="$set('layerLevel', {{ $nextLevel }})"
-                                                class="font-medium text-[#3c83f6] hover:underline">Use {{ $nextLevel }}</button>
-                                        @endif
-                                    </p>
-                                    @error('layerLevel') <p class="{{ $error }}">{{ $message }}</p> @enderror
-                                </div>
-
-                                <div>
-                                    <label for="layerName" class="{{ $label }}">Hierarchy name</label>
-                                    <input id="layerName" type="text" wire:model="layerName" maxlength="100"
-                                        placeholder="e.g. Group Continental" class="{{ $input }}">
-                                    @error('layerName') <p class="{{ $error }}">{{ $message }}</p> @enderror
-                                </div>
-
-                                <div>
-                                    <label for="layerType" class="{{ $label }}">Type</label>
-                                    <select id="layerType" wire:model.live="layerType" class="{{ $input }}">
-                                        <option value="Self">Self (labels typed in by us)</option>
-                                        <option value="System">System (labels come from a master)</option>
+                                    <label for="hierParent" class="{{ $label }}">Under</label>
+                                    <select id="hierParent" wire:model="hierParent" class="{{ $input }}">
+                                        @foreach ($heads as $h)
+                                            <option value="{{ $h->Gehy_UIN }}">{{ str_repeat('— ', $h->depth) }}{{ $h->Gehy_Name }}{{ $h->Gehy_Syst ? ' (system)' : '' }}</option>
+                                        @endforeach
                                     </select>
                                 </div>
 
-                                @if ($layerType === 'System')
-                                    <div>
-                                        <label for="layerSource" class="{{ $label }}">System master</label>
-                                        <select id="layerSource" wire:model="layerSource" class="{{ $input }}">
-                                            <option value="">Select…</option>
-                                            @foreach ($sources as $key => $text)
-                                                <option value="{{ $key }}">{{ $text }}</option>
-                                            @endforeach
-                                        </select>
-                                        @error('layerSource') <p class="{{ $error }}">{{ $message }}</p> @enderror
-                                    </div>
-                                @endif
+                                <div>
+                                    <label for="hierName" class="{{ $label }}">Geographical hierarchy name</label>
+                                    <input id="hierName" type="text" wire:model="hierName" maxlength="100"
+                                        placeholder="e.g. Group Continental" class="{{ $input }}">
+                                    @error('hierName') <p class="{{ $error }}">{{ $message }}</p> @enderror
+                                </div>
                             </div>
 
-                            <button type="submit" wire:loading.attr="disabled" wire:target="saveLayer" class="{{ $btn }}">
+                            <button type="submit" wire:loading.attr="disabled" wire:target="saveHierarchy" class="{{ $btn }}">
                                 <i class="bi bi-plus-lg"></i> Create
                             </button>
                         </form>
@@ -112,52 +82,60 @@
                     <div class="{{ $card }} overflow-x-auto">
                         <div class="px-5 pt-4">
                             <h3 class="text-base font-semibold">Geographical hierarchy</h3>
-                            <p class="mb-3 mt-1 text-sm text-muted-foreground">{{ $layerCount }} {{ \Illuminate\Support\Str::plural('entry', $layerCount) }}</p>
+                            <p class="mb-3 mt-1 text-sm text-muted-foreground">{{ $headCount }} {{ \Illuminate\Support\Str::plural('hierarchy', $headCount) }} under Primary</p>
                         </div>
 
                         <table class="w-full text-sm">
                             <thead>
                                 <tr class="{{ $theadRow }}">
-                                    <th class="{{ $th }}">Level</th>
-                                    <th class="{{ $th }}">Name</th>
-                                    <th class="{{ $th }}">Type</th>
-                                    <th class="{{ $th }}">Master</th>
+                                    <th class="{{ $th }}">Hierarchy</th>
+                                    <th class="{{ $th }}">Under</th>
+                                    <th class="{{ $th }}">Label</th>
                                     <th class="{{ $th }} text-right">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @forelse ($layers as $l)
-                                    <tr wire:key="layer-{{ $l->Gely_UIN }}" class="{{ $trRow }}">
-                                        <td class="{{ $td }}"><span class="{{ $pill }}">Level {{ $l->Gely_Levl }}</span></td>
-                                        <td class="{{ $td }}">{{ $l->Gely_Name }}</td>
+                                @foreach ($heads as $h)
+                                    @php $hLabel = $labels->firstWhere('Gehy_UIN', $h->Gehy_UIN); @endphp
+                                    <tr wire:key="hier-{{ $h->Gehy_UIN }}" class="{{ $trRow }}">
+                                        <td class="{{ $td }}" style="padding-left: {{ 1.25 + $h->depth * 1.25 }}rem">
+                                            @if ($h->depth > 0)
+                                                <span class="mr-1 text-muted-foreground" aria-hidden="true">└</span>
+                                            @endif
+                                            <span class="{{ $h->Gehy_Syst ? 'font-semibold' : '' }}">{{ $h->Gehy_Name }}</span>
+                                            @if ($h->Gehy_Syst)
+                                                <span class="{{ $pill }} ml-2">System</span>
+                                            @endif
+                                        </td>
+                                        <td class="{{ $td }} text-muted-foreground">{{ $h->Parn_Name ?? '—' }}</td>
                                         <td class="{{ $td }}">
-                                            <span class="{{ $l->Gely_Type === 'System' ? $pill : $pillGray }}">{{ $l->Gely_Type }}</span>
+                                            @if ($h->Gehy_Syst)
+                                                <span class="text-muted-foreground">—</span>
+                                            @elseif ($hLabel)
+                                                <span class="{{ $pillGray }}">{{ $hLabel->Gelb_Name }}</span>
+                                            @else
+                                                <span class="text-xs text-muted-foreground">Not added</span>
+                                            @endif
                                         </td>
-                                        <td class="{{ $td }} text-muted-foreground">{{ $sources[$l->Gely_Srce] ?? '—' }}</td>
                                         <td class="{{ $td }} text-right">
-                                            <button type="button"
-                                                wire:click="deleteLayer({{ $l->Gely_UIN }})"
-                                                wire:confirm="Delete the geographical hierarchy “{{ $l->Gely_Name }}”?"
-                                                aria-label="Delete {{ $l->Gely_Name }}" title="Delete"
-                                                class="inline-flex h-8 w-8 items-center justify-center rounded-full text-red-400 transition hover:bg-white/10">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
+                                            @unless ($h->Gehy_Syst)
+                                                <button type="button"
+                                                    wire:click="deleteHierarchy({{ $h->Gehy_UIN }})"
+                                                    wire:confirm="Delete the geographical hierarchy “{{ $h->Gehy_Name }}”?"
+                                                    aria-label="Delete {{ $h->Gehy_Name }}" title="Delete" class="{{ $delBtn }}">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            @endunless
                                         </td>
                                     </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="5" class="px-5 py-10 text-center text-muted-foreground">
-                                            No geographical hierarchy yet. Start with level 1 using the form above.
-                                        </td>
-                                    </tr>
-                                @endforelse
+                                @endforeach
                             </tbody>
                         </table>
                     </div>
 
-                    @if ($layerCount > 0)
+                    @if ($headCount > 0)
                         <div class="flex justify-end">
-                            <button type="button" wire:click="$set('tab', 'values')" class="{{ $btnGhost }}">
+                            <button type="button" wire:click="$set('tab', 'label')" class="{{ $btnGhost }}">
                                 Next: geographical label <i class="bi bi-arrow-right"></i>
                             </button>
                         </div>
@@ -165,54 +143,59 @@
                 @endif
 
                 {{-- ============ STEP 2 : GEOGRAPHICAL LABEL ============ --}}
-                @if ($tab === 'values')
+                @if ($tab === 'label')
                     <div class="{{ $card }} p-5">
                         <h3 class="text-base font-semibold">Add geographical label</h3>
-                        <p class="mb-4 mt-1 text-sm text-muted-foreground">Pick a hierarchy, then add the labels that belong to it.</p>
+                        <p class="mb-4 mt-1 text-sm text-muted-foreground">Each geographical hierarchy has exactly one label. The names you add in step 3 belong to that label.</p>
 
-                        @if ($layerCount === 0)
+                        @if ($headCount === 0)
                             <div class="flex flex-col items-center gap-3 py-6 text-center">
-                                <p class="text-sm text-muted-foreground">Create at least one geographical hierarchy before adding labels.</p>
-                                <button type="button" wire:click="$set('tab', 'layers')" class="{{ $btnGhost }}">Go to Geographical Hierarchy</button>
+                                <p class="text-sm text-muted-foreground">Create a geographical hierarchy before adding a label.</p>
+                                <button type="button" wire:click="$set('tab', 'hierarchy')" class="{{ $btnGhost }}">Go to Geographical Hierarchy</button>
                             </div>
+                        @elseif ($availableHeads->isEmpty())
+                            <p class="py-4 text-sm text-muted-foreground">Every hierarchy already has its label. Create another hierarchy to add more.</p>
                         @else
-                            <form wire:submit="saveValue" class="space-y-4">
+                            <form wire:submit="saveLabel" class="space-y-4">
                                 <div class="grid gap-4 sm:grid-cols-2">
                                     <div>
-                                        <label for="valueLayer" class="{{ $label }}">Geographical hierarchy</label>
-                                        <select id="valueLayer" wire:model.live="valueLayer" class="{{ $input }}">
+                                        <label for="labelHier" class="{{ $label }}">Geographical hierarchy</label>
+                                        <select id="labelHier" wire:model="labelHier" class="{{ $input }}">
                                             <option value="">Select…</option>
-                                            @foreach ($layers as $l)
-                                                <option value="{{ $l->Gely_UIN }}">Level {{ $l->Gely_Levl }} · {{ $l->Gely_Name }} ({{ $l->Gely_Type }})</option>
+                                            @foreach ($availableHeads as $h)
+                                                <option value="{{ $h->Gehy_UIN }}">{{ str_repeat('— ', $h->depth - 1) }}{{ $h->Gehy_Name }}</option>
                                             @endforeach
                                         </select>
                                     </div>
 
-                                    @if ($selectedLayer)
-                                        {{-- wire:key + x-init: re-focus the field whenever the hierarchy changes --}}
-                                        <div wire:key="value-field-{{ $valueLayer }}"
-                                             x-init="$nextTick(() => $el.querySelector('input, select')?.focus())">
-                                            @if ($selectedLayer->Gely_Type === 'System')
-                                                <label for="valueSourceUin" class="{{ $label }}">{{ $selectedLayer->Gely_Name }} <span class="font-normal text-muted-foreground">· from master</span></label>
-                                                <select id="valueSourceUin" wire:model="valueSourceUin" class="{{ $input }}">
-                                                    <option value="">Select…</option>
-                                                    @foreach ($sourceOptions as $uin => $name)
-                                                        <option value="{{ $uin }}">{{ $name }}</option>
-                                                    @endforeach
-                                                </select>
-                                                @error('valueSourceUin') <p class="{{ $error }}">{{ $message }}</p> @enderror
-                                            @else
-                                                <label for="valueName" class="{{ $label }}">Label name</label>
-                                                <input id="valueName" type="text" wire:model="valueName" maxlength="100"
-                                                    placeholder="e.g. East Continental" class="{{ $input }}">
-                                                <p class="{{ $hint }}">Press Enter to add and keep typing.</p>
-                                                @error('valueName') <p class="{{ $error }}">{{ $message }}</p> @enderror
-                                            @endif
+                                    <div>
+                                        <label for="labelName" class="{{ $label }}">Geographical label</label>
+                                        <input id="labelName" type="text" wire:model="labelName" maxlength="100"
+                                            placeholder="e.g. Continental" class="{{ $input }}">
+                                    </div>
+
+                                    <div>
+                                        <label for="labelType" class="{{ $label }}">Type</label>
+                                        <select id="labelType" wire:model.live="labelType" class="{{ $input }}">
+                                            <option value="Self">Self (names typed in by us)</option>
+                                            <option value="System">System (names come from a master)</option>
+                                        </select>
+                                    </div>
+
+                                    @if ($labelType === 'System')
+                                        <div>
+                                            <label for="labelSource" class="{{ $label }}">System master</label>
+                                            <select id="labelSource" wire:model="labelSource" class="{{ $input }}">
+                                                <option value="">Select…</option>
+                                                @foreach ($sources as $key => $text)
+                                                    <option value="{{ $key }}">{{ $text }}</option>
+                                                @endforeach
+                                            </select>
                                         </div>
                                     @endif
                                 </div>
 
-                                <button type="submit" @disabled(! $selectedLayer) wire:loading.attr="disabled" wire:target="saveValue" class="{{ $btn }}">
+                                <button type="submit" wire:loading.attr="disabled" wire:target="saveLabel" class="{{ $btn }}">
                                     <i class="bi bi-plus-lg"></i> Add
                                 </button>
                             </form>
@@ -221,8 +204,8 @@
 
                     <div class="{{ $card }} overflow-x-auto">
                         <div class="px-5 pt-4">
-                            <h3 class="text-base font-semibold">{{ $selectedLayer ? 'Labels in ' . $selectedLayer->Gely_Name : 'All geographical labels' }}</h3>
-                            <p class="mb-3 mt-1 text-sm text-muted-foreground">{{ $valueCount }} {{ \Illuminate\Support\Str::plural('label', $valueCount) }}</p>
+                            <h3 class="text-base font-semibold">Geographical labels</h3>
+                            <p class="mb-3 mt-1 text-sm text-muted-foreground">{{ $labelCount }} {{ \Illuminate\Support\Str::plural('label', $labelCount) }}</p>
                         </div>
 
                         <table class="w-full text-sm">
@@ -230,43 +213,37 @@
                                 <tr class="{{ $theadRow }}">
                                     <th class="{{ $th }}">Hierarchy</th>
                                     <th class="{{ $th }}">Label</th>
+                                    <th class="{{ $th }}">Type</th>
+                                    <th class="{{ $th }}">Master</th>
                                     <th class="{{ $th }} text-right">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @forelse ($values as $v)
-                                    <tr wire:key="value-{{ $v->Gevl_UIN }}" class="{{ $trRow }}">
-                                        <td class="{{ $td }}">
-                                            <span class="inline-flex items-center gap-2">
-                                                <span class="{{ $pill }}">L{{ $v->Gely_Levl }}</span>
-                                                <span class="text-muted-foreground">{{ $v->Gely_Name }}</span>
-                                            </span>
-                                        </td>
-                                        <td class="{{ $td }}">{{ $v->Gevl_Name }}</td>
+                                @forelse ($labels as $l)
+                                    <tr wire:key="label-{{ $l->Gelb_UIN }}" class="{{ $trRow }}">
+                                        <td class="{{ $td }}">{{ $l->Gehy_Name }}</td>
+                                        <td class="{{ $td }}"><span class="{{ $pill }}">{{ $l->Gelb_Name }}</span></td>
+                                        <td class="{{ $td }}"><span class="{{ $l->Gelb_Type === 'System' ? $pill : $pillGray }}">{{ $l->Gelb_Type }}</span></td>
+                                        <td class="{{ $td }} text-muted-foreground">{{ $sources[$l->Gelb_Srce] ?? '—' }}</td>
                                         <td class="{{ $td }} text-right">
                                             <button type="button"
-                                                wire:click="deleteValue({{ $v->Gevl_UIN }})"
-                                                wire:confirm="Delete the geographical label “{{ $v->Gevl_Name }}”?"
-                                                aria-label="Delete {{ $v->Gevl_Name }}" title="Delete"
-                                                class="inline-flex h-8 w-8 items-center justify-center rounded-full text-red-400 transition hover:bg-white/10">
+                                                wire:click="deleteLabel({{ $l->Gelb_UIN }})"
+                                                wire:confirm="Delete the label “{{ $l->Gelb_Name }}”?"
+                                                aria-label="Delete {{ $l->Gelb_Name }}" title="Delete" class="{{ $delBtn }}">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </td>
                                     </tr>
                                 @empty
-                                    <tr>
-                                        <td colspan="3" class="px-5 py-10 text-center text-muted-foreground">
-                                            {{ $selectedLayer ? 'Add the first label for this hierarchy above.' : 'No geographical labels yet. Choose a hierarchy above to start.' }}
-                                        </td>
-                                    </tr>
+                                    <tr><td colspan="5" class="px-5 py-10 text-center text-muted-foreground">No geographical labels yet.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>
                     </div>
 
-                    @if ($valueCount > 0)
+                    @if ($labelCount > 0)
                         <div class="flex justify-end">
-                            <button type="button" wire:click="$set('tab', 'relations')" class="{{ $btnGhost }}">
+                            <button type="button" wire:click="$set('tab', 'name')" class="{{ $btnGhost }}">
                                 Next: geographical name <i class="bi bi-arrow-right"></i>
                             </button>
                         </div>
@@ -274,123 +251,107 @@
                 @endif
 
                 {{-- ============ STEP 3 : GEOGRAPHICAL NAME ============ --}}
-                @if ($tab === 'relations')
+                @if ($tab === 'name')
                     <div class="{{ $card }} p-5">
-                        <h3 class="text-base font-semibold">Map child to parent</h3>
-                        <p class="mb-4 mt-1 text-sm text-muted-foreground">One parent can have many children; a child has exactly one parent.</p>
+                        <h3 class="text-base font-semibold">Add geographical name</h3>
+                        <p class="mb-4 mt-1 text-sm text-muted-foreground">Pick a label, then add as many names as you need under it.</p>
 
-                        <form wire:submit="saveRelation" class="space-y-4">
-                            <div class="grid gap-4 sm:grid-cols-2">
-
-                                {{-- Child --}}
-                                <div class="space-y-4 rounded-xl border border-white/10 p-4">
-                                    <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Child</p>
-
-                                    <div>
-                                        <label for="childLayer" class="{{ $label }}">Geographical hierarchy</label>
-                                        <select id="childLayer" wire:model.live="childLayer" class="{{ $input }}">
-                                            <option value="">Select…</option>
-                                            @foreach ($layers as $l)
-                                                <option value="{{ $l->Gely_UIN }}">Level {{ $l->Gely_Levl }} · {{ $l->Gely_Name }}</option>
-                                            @endforeach
-                                        </select>
-                                    </div>
-
-                                    <div>
-                                        <label for="childValue" class="{{ $label }}">Geographical label</label>
-                                        <select id="childValue" wire:model.live="childValue" @disabled(! $childLayer) class="{{ $input }}">
-                                            <option value="">{{ $childLayer ? 'Select…' : 'Choose a hierarchy first' }}</option>
-                                            @foreach ($childValues as $v)
-                                                <option value="{{ $v->Gevl_UIN }}">{{ $v->Gevl_Name }}</option>
-                                            @endforeach
-                                        </select>
-                                        @error('childValue') <p class="{{ $error }}">{{ $message }}</p> @enderror
-                                    </div>
-                                </div>
-
-                                {{-- Parent --}}
-                                <div class="space-y-4 rounded-xl border border-white/10 p-4">
-                                    <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Parent</p>
-
-                                    <div>
-                                        <label for="parentLayer" class="{{ $label }}">Geographical hierarchy</label>
-                                        <select id="parentLayer" wire:model.live="parentLayer" @disabled(! $childLayer) class="{{ $input }}">
-                                            <option value="">{{ $childLayer ? 'Select…' : 'Pick the child hierarchy first' }}</option>
-                                            @foreach ($parentLayers as $l)
-                                                <option value="{{ $l->Gely_UIN }}">Level {{ $l->Gely_Levl }} · {{ $l->Gely_Name }}</option>
-                                            @endforeach
-                                        </select>
-                                    </div>
-
-                                    <div>
-                                        <label for="parentValue" class="{{ $label }}">Geographical label</label>
-                                        <select id="parentValue" wire:model.live="parentValue" @disabled(! $parentLayer) class="{{ $input }}">
-                                            <option value="">{{ $parentLayer ? 'Select…' : 'Choose a hierarchy first' }}</option>
-                                            @foreach ($parentValues as $v)
-                                                <option value="{{ $v->Gevl_UIN }}">{{ $v->Gevl_Name }}</option>
-                                            @endforeach
-                                        </select>
-                                        @error('parentValue') <p class="{{ $error }}">{{ $message }}</p> @enderror
-                                    </div>
-                                </div>
+                        @if ($labelCount === 0)
+                            <div class="flex flex-col items-center gap-3 py-6 text-center">
+                                <p class="text-sm text-muted-foreground">Create a geographical label before adding names.</p>
+                                <button type="button" wire:click="$set('tab', 'label')" class="{{ $btnGhost }}">Go to Geographical Label</button>
                             </div>
+                        @else
+                            <form wire:submit="saveName" class="space-y-4">
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <div>
+                                        <label for="nameLabel" class="{{ $label }}">Geographical label</label>
+                                        <select id="nameLabel" wire:model.live="nameLabel" class="{{ $input }}">
+                                            <option value="">Select…</option>
+                                            @foreach ($labels as $l)
+                                                <option value="{{ $l->Gelb_UIN }}">{{ $l->Gelb_Name }} · {{ $l->Gehy_Name }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
 
-                            {{-- Live confirmation sentence --}}
-                            <p class="rounded-md bg-white/[0.04] px-4 py-3 text-sm text-muted-foreground" aria-live="polite">
-                                @if ($pickedChild && $pickedParent)
-                                    <span class="font-medium text-white">{{ $pickedChild->Gevl_Name }}</span>
-                                    will sit under
-                                    <span class="font-medium text-white">{{ $pickedParent->Gevl_Name }}</span>.
-                                @else
-                                    Choose a child and a parent to see what will be linked.
-                                @endif
-                            </p>
+                                    @if ($selectedLabel && $scope['needed'])
+                                        <div wire:key="name-parent-{{ $nameLabel }}">
+                                            <label for="nameParent" class="{{ $label }}">Parent · {{ $scope['parent_head'] }}</label>
+                                            <select id="nameParent" wire:model="nameParent" class="{{ $input }}">
+                                                <option value="">Select…</option>
+                                                @foreach ($scope['options'] as $o)
+                                                    <option value="{{ $o->Genm_UIN }}">{{ $o->Genm_Name }}</option>
+                                                @endforeach
+                                            </select>
+                                            @if (! $scope['parent_label'])
+                                                <p class="{{ $error }}">Create the label for “{{ $scope['parent_head'] }}” first.</p>
+                                            @endif
+                                        </div>
+                                    @endif
 
-                            <button type="submit" @disabled(! ($pickedChild && $pickedParent)) wire:loading.attr="disabled" wire:target="saveRelation" class="{{ $btn }}">
-                                <i class="bi bi-link-45deg"></i> Save
-                            </button>
-                        </form>
+                                    @if ($selectedLabel)
+                                        {{-- wire:key + x-init: re-focus the field whenever the label changes --}}
+                                        <div wire:key="name-field-{{ $nameLabel }}"
+                                             x-init="$nextTick(() => $el.querySelector('input, select')?.focus())">
+                                            @if ($selectedLabel->Gelb_Type === 'System')
+                                                <label for="nameSourceUin" class="{{ $label }}">{{ $selectedLabel->Gelb_Name }} <span class="font-normal text-muted-foreground">· from master</span></label>
+                                                <select id="nameSourceUin" wire:model="nameSourceUin" class="{{ $input }}">
+                                                    <option value="">Select…</option>
+                                                    @foreach ($sourceOptions as $uin => $name)
+                                                        <option value="{{ $uin }}">{{ $name }}</option>
+                                                    @endforeach
+                                                </select>
+                                            @else
+                                                <label for="nameText" class="{{ $label }}">{{ $selectedLabel->Gelb_Name }} name</label>
+                                                <input id="nameText" type="text" wire:model="nameText" maxlength="150"
+                                                    placeholder="e.g. East Continental" class="{{ $input }}">
+                                                <p class="{{ $hint }}">Press Enter to add and keep typing.</p>
+                                            @endif
+                                        </div>
+                                    @endif
+                                </div>
+
+                                <button type="submit" @disabled(! $selectedLabel) wire:loading.attr="disabled" wire:target="saveName" class="{{ $btn }}">
+                                    <i class="bi bi-plus-lg"></i> Add
+                                </button>
+                            </form>
+                        @endif
                     </div>
 
                     <div class="{{ $card }} overflow-x-auto">
                         <div class="px-5 pt-4">
-                            <h3 class="text-base font-semibold">Geographical names</h3>
-                            <p class="mb-3 mt-1 text-sm text-muted-foreground">{{ $relationCount }} {{ \Illuminate\Support\Str::plural('mapping', $relationCount) }}</p>
+                            <h3 class="text-base font-semibold">{{ $selectedLabel ? 'Names in ' . $selectedLabel->Gelb_Name : 'All geographical names' }}</h3>
+                            <p class="mb-3 mt-1 text-sm text-muted-foreground">{{ count($names) }} {{ \Illuminate\Support\Str::plural('name', count($names)) }}</p>
                         </div>
 
                         <table class="w-full text-sm">
                             <thead>
                                 <tr class="{{ $theadRow }}">
+                                    <th class="{{ $th }}">Label</th>
+                                    <th class="{{ $th }}">Name</th>
                                     <th class="{{ $th }}">Parent</th>
-                                    <th class="{{ $th }}">Child</th>
                                     <th class="{{ $th }} text-right">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @forelse ($relations as $r)
-                                    <tr wire:key="relation-{{ $r->Gerl_UIN }}" class="{{ $trRow }}">
-                                        <td class="{{ $td }}">
-                                            {{ $r->parent_name }}
-                                            <span class="ml-1 text-xs text-muted-foreground">{{ $r->parent_layer }}</span>
-                                        </td>
-                                        <td class="{{ $td }}">
-                                            {{ $r->child_name }}
-                                            <span class="ml-1 text-xs text-muted-foreground">{{ $r->child_layer }}</span>
-                                        </td>
+                                @forelse ($names as $n)
+                                    <tr wire:key="gname-{{ $n->Genm_UIN }}" class="{{ $trRow }}">
+                                        <td class="{{ $td }}"><span class="{{ $pill }}">{{ $n->Gelb_Name }}</span></td>
+                                        <td class="{{ $td }}">{{ $n->Genm_Name }}</td>
+                                        <td class="{{ $td }} text-muted-foreground">{{ $n->Parn_Name ?? 'Primary' }}</td>
                                         <td class="{{ $td }} text-right">
                                             <button type="button"
-                                                wire:click="deleteRelation({{ $r->Gerl_UIN }})"
-                                                wire:confirm="Remove the link between {{ $r->parent_name }} and {{ $r->child_name }}?"
-                                                aria-label="Remove {{ $r->parent_name }} to {{ $r->child_name }}" title="Remove"
-                                                class="inline-flex h-8 w-8 items-center justify-center rounded-full text-red-400 transition hover:bg-white/10">
-                                                <i class="bi bi-x-lg"></i>
+                                                wire:click="deleteName({{ $n->Genm_UIN }})"
+                                                wire:confirm="Delete the geographical name “{{ $n->Genm_Name }}”?"
+                                                aria-label="Delete {{ $n->Genm_Name }}" title="Delete" class="{{ $delBtn }}">
+                                                <i class="bi bi-trash"></i>
                                             </button>
                                         </td>
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="3" class="px-5 py-10 text-center text-muted-foreground">
-                                            No geographical names yet. Link each child to its parent using the form above.
+                                        <td colspan="4" class="px-5 py-10 text-center text-muted-foreground">
+                                            {{ $selectedLabel ? 'Add the first name for this label above.' : 'No geographical names yet. Choose a label above to start.' }}
                                         </td>
                                     </tr>
                                 @endforelse
@@ -400,12 +361,12 @@
                 @endif
             </div>
 
-            {{-- ============ LIVE HIERARCHY PREVIEW ============ --}}
+            {{-- ============ LIVE PREVIEW ============ --}}
             <div class="{{ $card }} p-5 lg:sticky lg:top-20">
                 <h3 class="text-base font-semibold">Hierarchy preview</h3>
                 <p class="mb-3 mt-1 text-sm text-muted-foreground">Updates as you build</p>
 
-                @forelse ($tree as $n)
+                @foreach ($tree as $n)
                     <div wire:key="tree-{{ $loop->index }}"
                          class="flex items-center gap-2 py-1 text-sm"
                          style="padding-left: {{ $n['depth'] * 1.25 }}rem">
@@ -413,13 +374,13 @@
                             <span class="text-muted-foreground" aria-hidden="true">└</span>
                         @endif
                         <span class="font-medium">{{ $n['name'] }}</span>
-                        <span class="{{ $pillGray }}">{{ $n['layer'] }}</span>
+                        <span class="{{ $pillGray }}">{{ $n['label'] }}</span>
                     </div>
-                @empty
-                    <p class="py-6 text-center text-sm text-muted-foreground">
-                        Nothing to show yet. Names you save will appear here as a tree.
-                    </p>
-                @endforelse
+                @endforeach
+
+                @if (count($tree) === 1)
+                    <p class="pt-3 text-sm text-muted-foreground">Names you add will appear under Primary as a tree.</p>
+                @endif
             </div>
         </div>
     </main>

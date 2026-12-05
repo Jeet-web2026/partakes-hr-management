@@ -21,33 +21,29 @@ class GeographicalHierarchy extends Page
     protected static ?string $slug            = 'geographical-hierarchy';
     protected string $view                    = 'filament.settings.pages.geographical-hierarchy';
 
-    // NOTE: no static $title here. OfficeLevels has none, so the company
-    // header trait supplies the heading. A static title overrides it.
-
     #[Locked]
     public string $userUin = '';
 
     #[Locked]
     public string $orgaUin = '';
 
-    public string $tab = 'layers';   // layers | values | relations (internal keys, labels are renamed in the view)
+    public string $tab = 'hierarchy';   // hierarchy | label | name
 
-    // Step 1 - geographical hierarchy form
-    public ?int $layerLevel = 1;
-    public string $layerName = '';
-    public string $layerType = 'Self';
-    public ?string $layerSource = null;
+    // Step 1 - geographical hierarchy
+    public ?int $hierParent = null;     // defaults to Primary
+    public string $hierName = '';
 
-    // Step 2 - geographical label form
-    public ?int $valueLayer = null;
-    public string $valueName = '';
-    public ?int $valueSourceUin = null;
+    // Step 2 - geographical label (one per hierarchy)
+    public ?int $labelHier = null;
+    public string $labelName = '';
+    public string $labelType = 'Self';
+    public ?string $labelSource = null;
 
-    // Step 3 - geographical name form
-    public ?int $childLayer = null;
-    public ?int $childValue = null;
-    public ?int $parentLayer = null;
-    public ?int $parentValue = null;
+    // Step 3 - geographical name (many per label)
+    public ?int $nameLabel = null;
+    public string $nameText = '';
+    public ?int $nameParent = null;
+    public ?int $nameSourceUin = null;
 
     public function mount(): void
     {
@@ -56,19 +52,30 @@ class GeographicalHierarchy extends Page
 
         if (! $this->userUin || ! $this->orgaUin) {
             $this->redirect(route('home'));
+            return;
         }
+
+        $this->hierParent = (int) $this->svc()->ensurePrimary((int) $this->orgaUin, (int) $this->userUin)->Gehy_UIN;
     }
 
-    // Same event OfficeLevels listens to, so the header + data follow the company switcher
     #[On('company-switched')]
     public function refreshOrganisation(): void
     {
         $this->orgaUin = (string) Session::get('selected_orga_uin');
 
         $this->reset([
-            'layerName', 'layerSource', 'valueLayer', 'valueName', 'valueSourceUin',
-            'childLayer', 'childValue', 'parentLayer', 'parentValue',
+            'hierName',
+            'labelHier',
+            'labelName',
+            'labelType',
+            'labelSource',
+            'nameLabel',
+            'nameText',
+            'nameParent',
+            'nameSourceUin',
         ]);
+
+        $this->hierParent = (int) $this->svc()->ensurePrimary((int) $this->orgaUin, (int) $this->userUin)->Gehy_UIN;
     }
 
     private function svc(): GeographicalHierarchyService
@@ -76,7 +83,6 @@ class GeographicalHierarchy extends Page
         return app(GeographicalHierarchyService::class);
     }
 
-    // Uses session()->now so <x-globalresponse /> shows the message (same as OfficeLevels)
     private function run(callable $fn, string $ok): void
     {
         try {
@@ -90,77 +96,100 @@ class GeographicalHierarchy extends Page
         }
     }
 
-    public function updatedLayerType(): void   { $this->layerSource = null; }
-    public function updatedValueLayer(): void  { $this->valueName = ''; $this->valueSourceUin = null; }
-    public function updatedChildLayer(): void  { $this->childValue = null; $this->parentLayer = null; $this->parentValue = null; }
-    public function updatedParentLayer(): void { $this->parentValue = null; }
+    public function updatedLabelType(): void
+    {
+        $this->labelSource = null;
+    }
+    public function updatedNameLabel(): void
+    {
+        $this->nameText = '';
+        $this->nameParent = null;
+        $this->nameSourceUin = null;
+    }
 
-    public function saveLayer(): void
+    // ---- Step 1
+    public function saveHierarchy(): void
     {
         $this->run(function () {
-            $this->svc()->createLayer([
-                'level' => $this->layerLevel, 'name' => $this->layerName,
-                'type' => $this->layerType, 'source' => $this->layerSource,
-            ]);
-            $this->layerName = '';
-            $this->layerSource = null;
+            $this->svc()->createHierarchy((int) $this->orgaUin, (int) $this->userUin, (int) $this->hierParent, $this->hierName);
+            $this->hierName = '';
         }, 'Geographical hierarchy created');
     }
 
-    public function deleteLayer(int $uin): void
+    public function deleteHierarchy(int $uin): void
     {
-        $this->run(fn () => $this->svc()->deleteLayer($uin), 'Geographical hierarchy deleted');
+        $this->run(fn() => $this->svc()->deleteHierarchy((int) $this->orgaUin, $uin), 'Geographical hierarchy deleted');
     }
 
-    public function saveValue(): void
+    // ---- Step 2
+    public function saveLabel(): void
     {
         $this->run(function () {
-            $this->svc()->createValue([
-                'layer' => $this->valueLayer, 'name' => $this->valueName, 'source_uin' => $this->valueSourceUin,
-            ]);
-            $this->valueName = '';
-            $this->valueSourceUin = null;
-        }, 'Geographical label added');
+            $this->svc()->createLabel(
+                (int) $this->orgaUin,
+                (int) $this->userUin,
+                (int) $this->labelHier,
+                $this->labelName,
+                $this->labelType,
+                $this->labelSource,
+            );
+            $this->labelHier = null;
+            $this->labelName = '';
+            $this->labelSource = null;
+        }, 'Geographical label created');
     }
 
-    public function deleteValue(int $uin): void
+    public function deleteLabel(int $uin): void
     {
-        $this->run(fn () => $this->svc()->deleteValue($uin), 'Geographical label deleted');
+        $this->run(fn() => $this->svc()->deleteLabel((int) $this->orgaUin, $uin), 'Geographical label deleted');
     }
 
-    public function saveRelation(): void
+    // ---- Step 3
+    public function saveName(): void
     {
         $this->run(function () {
-            $this->svc()->createRelation((int) $this->parentValue, (int) $this->childValue);
-            $this->childValue = null;
-        }, 'Geographical name saved');
+            $this->svc()->createName(
+                (int) $this->orgaUin,
+                (int) $this->userUin,
+                (int) $this->nameLabel,
+                $this->nameText,
+                $this->nameParent,
+                $this->nameSourceUin,
+            );
+            $this->nameText = '';
+            $this->nameSourceUin = null;   // keep label + parent so several names can be added in a row
+        }, 'Geographical name added');
     }
 
-    public function deleteRelation(int $uin): void
+    public function deleteName(int $uin): void
     {
-        $this->run(fn () => $this->svc()->deleteRelation($uin), 'Geographical name removed');
+        $this->run(fn() => $this->svc()->deleteName((int) $this->orgaUin, $uin), 'Geographical name deleted');
     }
 
     protected function getViewData(): array
     {
-        $svc    = $this->svc();
-        $layers = $svc->layers();
+        $svc  = $this->svc();
+        $orga = (int) $this->orgaUin;
 
-        $selected = $layers->firstWhere('Gely_UIN', $this->valueLayer);
-        $child    = $layers->firstWhere('Gely_UIN', $this->childLayer);
+        $heads    = $svc->hierarchies($orga);
+        $labels   = $svc->labels($orga);
+        $allNames = $svc->names($orga);
+
+        $selectedLabel = $labels->firstWhere('Gelb_UIN', $this->nameLabel);
+        $labelledHeads = $labels->pluck('Gehy_UIN')->all();
 
         return [
-            'layers'          => $layers,
-            'nextLevel'       => ((int) $layers->max('Gely_Levl')) + 1,
-            'sources'         => $svc->systemSources(),
-            'values'          => $svc->values($this->valueLayer),
-            'sourceOptions'   => $selected && $selected->Gely_Type === 'System' ? $svc->sourceOptions($selected->Gely_Srce) : [],
-            'selectedLayer'   => $selected,
-            'childValues'     => $this->childLayer ? $svc->values($this->childLayer) : collect(),
-            'parentLayers'    => $child ? $layers->filter(fn ($l) => $l->Gely_UIN !== $child->Gely_UIN && $l->Gely_Levl <= $child->Gely_Levl) : collect(),
-            'parentValues'    => $this->parentLayer ? $svc->values($this->parentLayer) : collect(),
-            'relations'       => $svc->relations(),
-            'tree'            => $svc->tree(),
+            'heads'         => $heads,
+            'headCount'     => $heads->where('Gehy_Syst', 0)->count(),
+            'availableHeads' => $heads->filter(fn($h) => ! $h->Gehy_Syst && ! in_array($h->Gehy_UIN, $labelledHeads)),
+            'labels'        => $labels,
+            'sources'       => $svc->systemSources(),
+            'selectedLabel' => $selectedLabel,
+            'scope'         => $selectedLabel ? $svc->parentScope($orga, (int) $selectedLabel->Gelb_UIN) : ['needed' => false, 'parent_head' => null, 'parent_label' => null, 'options' => collect()],
+            'sourceOptions' => $selectedLabel && $selectedLabel->Gelb_Type === 'System' ? $svc->sourceOptions($selectedLabel->Gelb_Srce) : [],
+            'names'         => $this->nameLabel ? $allNames->where('Gelb_UIN', $this->nameLabel)->values() : $allNames,
+            'nameCount'     => $allNames->count(),
+            'tree'          => $svc->tree($orga),
         ];
     }
 }
