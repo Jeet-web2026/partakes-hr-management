@@ -307,6 +307,8 @@ class GeographicalHierarchy extends Page
         $this->previewPage = min(max(1, $this->previewPage), $treeLast);   // e.g. after deleting rows
         $treePageRows = array_slice($tree, ($this->previewPage - 1) * self::PREVIEW_PER_PAGE, self::PREVIEW_PER_PAGE);
 
+        $parentPath = [];
+
         // Primary is the single system row (id 10001); this only checks that it exists
         $svc->ensurePrimary($orga, (int) $this->userUin);
 
@@ -325,6 +327,17 @@ class GeographicalHierarchy extends Page
         $selectedLabel = $labels->firstWhere('Gelb_UIN', $this->nameLabel);
         $labelledHeads = $labels->pluck('Gehy_UIN')->all();
         $isSystemHead  = $selectedLabel && $selectedLabel->Gelb_Type === 'System';
+
+        if ($selectedLabel) {
+            $byUin = $heads->keyBy('Gehy_UIN');
+            $cur   = $byUin->get($selectedLabel->Gehy_UIN);
+            $guard = 0;
+
+            while ($cur && $guard++ < 50) {
+                array_unshift($parentPath, $cur->Gehy_Name);
+                $cur = $cur->Parn_Gehy_UIN ? $byUin->get($cur->Parn_Gehy_UIN) : null;
+            }
+        }
 
         return [
             'heads'          => $heads,
@@ -354,6 +367,7 @@ class GeographicalHierarchy extends Page
             'treeLast'       => $treeLast,
             'treeFrom'       => $treeTotal ? (($this->previewPage - 1) * self::PREVIEW_PER_PAGE) + 1 : 0,
             'treeTo'         => min($this->previewPage * self::PREVIEW_PER_PAGE, $treeTotal),
+            'parentPath'     => $parentPath,
         ];
     }
 }

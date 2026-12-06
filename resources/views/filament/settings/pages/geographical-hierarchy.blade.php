@@ -524,6 +524,23 @@
                     <h3 class="text-base font-semibold">Selected {{ strtolower($sources[$nameSource] ?? 'values') }}</h3>
                     <p class="mb-3 mt-1 text-sm text-muted-foreground">{{ count($pickedNames) }} selected</p>
 
+                    {{-- parent first: hierarchy path + head --}}
+                    <div class="mb-3 rounded-md border border-white/10 bg-white/[0.03] p-3">
+                        <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Parent</p>
+                        <div class="mt-1 flex flex-wrap items-center gap-1 text-sm">
+                            @foreach ($parentPath as $p)
+                            @if (! $loop->first)
+                            <i class="bi bi-chevron-right text-[10px] text-muted-foreground" aria-hidden="true"></i>
+                            @endif
+                            <span class="{{ $loop->last ? 'font-medium' : 'text-muted-foreground' }}">{{ $p }}</span>
+                            @endforeach
+                        </div>
+                        <p class="mt-2 text-xs text-muted-foreground">
+                            Head: <span class="{{ $pill }} ml-1">{{ $selectedLabel->Gelb_Name }}</span>
+                        </p>
+                    </div>
+
+                    {{-- then the selected names --}}
                     <div class="flex max-h-64 flex-wrap gap-2 overflow-y-auto">
                         @forelse ($pickedNames as $uin => $text)
                         <span wire:key="picked-{{ $uin }}" class="{{ $pill }} gap-1.5">
