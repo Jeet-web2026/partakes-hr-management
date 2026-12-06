@@ -407,7 +407,6 @@
                     <table class="w-full text-sm">
                         <thead>
                             <tr class="{{ $theadRow }}">
-                                <th class="{{ $th }}">Head</th>
                                 <th class="{{ $th }}">Name</th>
                                 <th class="{{ $th }}">Parent</th>
                                 <th class="{{ $th }} text-right">Action</th>
@@ -417,7 +416,6 @@
                             @forelse ($names as $n)
                             @php $isEditing = $editKind === 'name' && $editUin === (int) $n->Genm_UIN; @endphp
                             <tr wire:key="gname-{{ $n->Genm_UIN }}" class="{{ $trRow }}">
-                                <td class="{{ $td }}"><span class="{{ $pill }}">{{ $n->Gelb_Name }}</span></td>
                                 <td class="{{ $td }}">
                                     @if ($isEditing)
                                     <input type="text" wire:model="editName" wire:keydown.enter="saveEdit" wire:keydown.escape="cancelEdit"
