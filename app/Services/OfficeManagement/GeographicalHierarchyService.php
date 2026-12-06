@@ -29,16 +29,25 @@ class GeographicalHierarchyService
         ];
     }
 
-    /** @return array<int|string,string> source row UIN => name */
-    public function sourceOptions(?string $key): array
+    /** key => [table, id column, name column]  (replace with your real master tables) */
+    private function sourceMap(): array
     {
-        // key => [table, id column, name column]  (replace with your real master tables)
-        $map = [
-            'country'  => ['tbl_mast_cutr',  'Admn_Cutr_Mast_UIN', 'Name'],
-            'state'    => ['tbl_mast_stat',    'Stat_UIN', 'Stat_Comp_Name'],
-            'district' => ['tbl_mast_dist', 'Dist_UIN', 'Dist_Comp_Name'],
-            'pincode'  => ['tbl_mast_pin_code',  'Pin_code_UIN', 'pin_code_No'],
+        return [
+            'country'  => ['tbl_mast_cutr',     'Admn_Cutr_Mast_UIN', 'Name'],
+            'state'    => ['tbl_mast_stat',     'Stat_UIN',           'Stat_Comp_Name'],
+            'district' => ['tbl_mast_dist',     'Dist_UIN',           'Dist_Comp_Name'],
+            'pincode'  => ['tbl_mast_pin_code', 'Pin_code_UIN',       'pin_code_No'],
         ];
+    }
+
+    /**
+     * Values of the chosen master (searchable, capped so big masters like pincode stay fast).
+     *
+     * @return array<int|string,string> source row UIN => name
+     */
+    public function sourceOptions(?string $key, ?string $search = null, int $limit = 300): array
+    {
+        $map = $this->sourceMap();
 
         if (! $key || ! isset($map[$key])) {
             return [];
@@ -46,7 +55,32 @@ class GeographicalHierarchyService
 
         [$table, $id, $name] = $map[$key];
 
-        return DB::table($table)->orderBy($name)->pluck($name, $id)->all();
+        $q = DB::table($table)->orderBy($name);
+
+        if ($search !== null && trim($search) !== '') {
+            $q->where($name, 'like', '%' . trim($search) . '%');
+        }
+
+        return $q->limit($limit)->pluck($name, $id)->all();
+    }
+
+    /**
+     * Names of specific picked master rows (right-side "selected" list + saving).
+     *
+     * @param  array<int,int>  $uins
+     * @return array<int|string,string> source row UIN => name
+     */
+    public function sourceNames(?string $key, array $uins): array
+    {
+        $map = $this->sourceMap();
+
+        if (! $key || ! isset($map[$key]) || ! $uins) {
+            return [];
+        }
+
+        [$table, $id, $name] = $map[$key];
+
+        return DB::table($table)->whereIn($id, $uins)->orderBy($name)->pluck($name, $id)->all();
     }
 
     private function now(int $user): array
@@ -58,7 +92,7 @@ class GeographicalHierarchyService
 
     /**
      * Returns the shared Primary row. It is seeded by the migration;
-     * the insert below only runs as a safety net if the row is missing.
+     * this only checks that it exists.
      * ($orga is kept so existing callers do not change.)
      */
     public function ensurePrimary(int $orga, int $user): object
@@ -222,7 +256,7 @@ class GeographicalHierarchyService
         DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $uin)->delete();
     }
 
-    // ---------- Step 3: geographical name (many per head) ----------
+    // ---------- Step 3: geographical name (many per head, no parent selection) ----------
 
     public function names(int $orga): Collection
     {
@@ -234,62 +268,16 @@ class GeographicalHierarchyService
             ->get(['n.*', 'l.Gelb_Name', 'p.Genm_Name as Parn_Name']);
     }
 
-    /**
-     * Which parent names may a new name under $labelUin pick from?
-     * Hierarchy directly under Primary => no parent needed.
-     */
-    public function parentScope(int $orga, int $labelUin): array
-    {
-        $none  = ['needed' => false, 'parent_head' => null, 'parent_label' => null, 'options' => collect()];
-        $label = DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $labelUin)->first();
-
-        if (! $label) {
-            return $none;
-        }
-
-        $head       = DB::table(self::HIER)->where('Gehy_UIN', $label->Gehy_UIN)->first();
-        $parentHead = $head ? DB::table(self::HIER)->where('Gehy_UIN', $head->Parn_Gehy_UIN)->first() : null;
-
-        if (! $parentHead || $parentHead->Gehy_Syst) {
-            return $none;
-        }
-
-        $parentLabel = DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gehy_UIN', $parentHead->Gehy_UIN)->first();
-
-        return [
-            'needed'       => true,
-            'parent_head'  => $parentHead->Gehy_Name,
-            'parent_label' => $parentLabel,
-            'options'      => $parentLabel
-                ? DB::table(self::NAME)->where('Orga_UIN', $orga)->where('Gelb_UIN', $parentLabel->Gelb_UIN)->orderBy('Genm_Name')->get()
-                : collect(),
-        ];
-    }
-
-    public function createName(int $orga, int $user, int $labelUin, string $name, ?int $parentName, ?string $sourceKey, ?int $sourceUin): void
+    /** Administrator head: one typed name */
+    public function createName(int $orga, int $user, int $labelUin, string $name): void
     {
         $label = DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $labelUin)->first();
 
         if (! $label) {
             throw new DomainException('Select a geographical head.');
         }
-
-        // System head: pick the master (Country, State, District, Pincode...) and then a value from it
         if ($label->Gelb_Type === 'System') {
-            if (! $sourceKey || ! array_key_exists($sourceKey, $this->systemSources())) {
-                throw new DomainException('Select a system master.');
-            }
-
-            $options = $this->sourceOptions($sourceKey);
-
-            if (! $sourceUin || ! isset($options[$sourceUin])) {
-                throw new DomainException('Select a value from the master.');
-            }
-            $name = $options[$sourceUin];
-        } else {
-            // Administrator head: the name is typed in a textbox
-            $sourceKey = null;
-            $sourceUin = null;
+            throw new DomainException('This is a system head. Select values from a system master.');
         }
 
         $name = trim($name);
@@ -298,35 +286,89 @@ class GeographicalHierarchyService
             throw new DomainException('Enter a geographical name (max 150 characters).');
         }
 
-        // Parent rule: must be a name of the parent hierarchy's head
-        $scope  = $this->parentScope($orga, $labelUin);
-        $parent = 0;
-
-        if ($scope['needed']) {
-            if (! $scope['parent_label']) {
-                throw new DomainException('Create the head for "' . $scope['parent_head'] . '" first.');
-            }
-            if (! $parentName || ! $scope['options']->contains('Genm_UIN', $parentName)) {
-                throw new DomainException('Select the parent under "' . $scope['parent_head'] . '".');
-            }
-            $parent = $parentName;
-        }
-
         $dup = DB::table(self::NAME)->where('Orga_UIN', $orga)->where('Gelb_UIN', $labelUin)
-            ->where('Parn_Genm_UIN', $parent)->whereRaw('LOWER(Genm_Name) = ?', [mb_strtolower($name)])->exists();
+            ->where('Parn_Genm_UIN', 0)->whereRaw('LOWER(Genm_Name) = ?', [mb_strtolower($name)])->exists();
 
         if ($dup) {
-            throw new DomainException('This name already exists under the same parent.');
+            throw new DomainException('This name already exists under this head.');
         }
 
         DB::table(self::NAME)->insert([
             'Orga_UIN' => $orga,
             'Gelb_UIN' => $labelUin,
-            'Parn_Genm_UIN' => $parent,
+            'Parn_Genm_UIN' => 0,
             'Genm_Name' => $name,
-            'Genm_Srce' => $sourceKey,        // which master the value came from
-            'Genm_Srce_UIN' => $sourceUin,    // row picked from that master
+            'Genm_Srce' => null,
+            'Genm_Srce_UIN' => null,
         ] + $this->now($user));
+    }
+
+    /**
+     * System head: save many values of one master (Country / State / District / Pincode) at once.
+     * Values already saved under the head are skipped.
+     *
+     * @param  array<int,int|string>  $sourceUins
+     * @return int number of rows added
+     */
+    public function createSystemNames(int $orga, int $user, int $labelUin, ?string $sourceKey, array $sourceUins): int
+    {
+        $label = DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $labelUin)->first();
+
+        if (! $label) {
+            throw new DomainException('Select a geographical head.');
+        }
+        if ($label->Gelb_Type !== 'System') {
+            throw new DomainException('This is an administrator head. Type the name instead.');
+        }
+        if (! $sourceKey || ! array_key_exists($sourceKey, $this->systemSources())) {
+            throw new DomainException('Select a system master.');
+        }
+
+        $uins = array_values(array_unique(array_map('intval', $sourceUins)));
+
+        if (! $uins) {
+            throw new DomainException('Select at least one value.');
+        }
+
+        $names = $this->sourceNames($sourceKey, $uins);
+
+        if (count($names) !== count($uins)) {
+            throw new DomainException('Some selected values are invalid.');
+        }
+
+        $already = DB::table(self::NAME)
+            ->where('Orga_UIN', $orga)
+            ->where('Gelb_UIN', $labelUin)
+            ->where('Genm_Srce', $sourceKey)
+            ->whereIn('Genm_Srce_UIN', $uins)
+            ->pluck('Genm_Srce_UIN')
+            ->map(fn($v) => (int) $v)
+            ->all();
+
+        $rows = [];
+
+        foreach ($names as $uin => $name) {
+            if (in_array((int) $uin, $already, true)) {
+                continue;
+            }
+
+            $rows[] = [
+                'Orga_UIN' => $orga,
+                'Gelb_UIN' => $labelUin,
+                'Parn_Genm_UIN' => 0,
+                'Genm_Name' => $name,
+                'Genm_Srce' => $sourceKey,        // which master the value came from
+                'Genm_Srce_UIN' => (int) $uin,    // row picked from that master
+            ] + $this->now($user);
+        }
+
+        if (! $rows) {
+            throw new DomainException('All selected values are already added under this head.');
+        }
+
+        DB::table(self::NAME)->insert($rows);
+
+        return count($rows);
     }
 
     public function deleteName(int $orga, int $uin): void

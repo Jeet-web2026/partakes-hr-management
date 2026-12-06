@@ -275,26 +275,10 @@
                                 </select>
                             </div>
 
-                            @if ($selectedLabel && $scope['needed'])
-                            <div wire:key="name-parent-{{ $nameLabel }}">
-                                <label for="nameParent" class="{{ $label }}">Parent · {{ $scope['parent_head'] }}</label>
-                                <select id="nameParent" wire:model="nameParent" class="{{ $input }}">
-                                    <option value="">Select…</option>
-                                    @foreach ($scope['options'] as $o)
-                                    <option value="{{ $o->Genm_UIN }}">{{ $o->Genm_Name }}</option>
-                                    @endforeach
-                                </select>
-                                @if (! $scope['parent_label'])
-                                <p class="{{ $error }}">Create the head for “{{ $scope['parent_head'] }}” first.</p>
-                                @endif
-                            </div>
-                            @endif
-
                             @if ($selectedLabel)
                             @if ($selectedLabel->Gelb_Type === 'System')
-                            {{-- System head => choose the system master here, then a value from it --}}
-                            <div wire:key="name-source-{{ $nameLabel }}"
-                                x-init="$nextTick(() => $el.querySelector('select')?.focus())">
+                            {{-- System head => choose the system master, then tick one or many values from it --}}
+                            <div wire:key="name-source-{{ $nameLabel }}">
                                 <label for="nameSource" class="{{ $label }}">System master</label>
                                 <select id="nameSource" wire:model.live="nameSource" class="{{ $input }}">
                                     <option value="">Select…</option>
@@ -305,14 +289,34 @@
                             </div>
 
                             @if ($nameSource)
-                            <div wire:key="name-value-{{ $nameLabel }}-{{ $nameSource }}">
-                                <label for="nameSourceUin" class="{{ $label }}">{{ $selectedLabel->Gelb_Name }} <span class="font-normal text-muted-foreground">· from {{ $sources[$nameSource] ?? 'master' }} master</span></label>
-                                <select id="nameSourceUin" wire:model="nameSourceUin" class="{{ $input }}">
-                                    <option value="">Select…</option>
-                                    @foreach ($sourceOptions as $uin => $name)
-                                    <option value="{{ $uin }}">{{ $name }}</option>
-                                    @endforeach
-                                </select>
+                            <div class="sm:col-span-2" wire:key="name-values-{{ $nameLabel }}-{{ $nameSource }}">
+                                <div class="mb-1 flex items-center justify-between gap-3">
+                                    <label class="text-sm font-medium">
+                                        {{ $sources[$nameSource] ?? 'Master' }}
+                                        <span class="font-normal text-muted-foreground">· select one or more</span>
+                                    </label>
+                                    <button type="button" wire:click="pickAllShown" class="text-xs text-[#3c83f6] hover:underline">
+                                        Select all shown
+                                    </button>
+                                </div>
+
+                                <input type="text" wire:model.live.debounce.300ms="sourceSearch"
+                                    placeholder="Search {{ strtolower($sources[$nameSource] ?? 'master') }}…"
+                                    class="{{ $input }} mb-2">
+
+                                <div class="max-h-64 overflow-y-auto rounded-md border border-white/10 p-1">
+                                    @forelse ($sourceOptions as $uin => $text)
+                                    <label wire:key="opt-{{ $nameSource }}-{{ $uin }}"
+                                        class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-white/5">
+                                        <input type="checkbox" value="{{ $uin }}" wire:model.live="nameSourceUins"
+                                            class="h-4 w-4 rounded border-white/20 bg-transparent">
+                                        <span>{{ $text }}</span>
+                                    </label>
+                                    @empty
+                                    <p class="px-2 py-3 text-sm text-muted-foreground">No matches.</p>
+                                    @endforelse
+                                </div>
+                                <p class="{{ $hint }}">Showing up to 300 matches; use search to narrow down. Your picks stay selected while you search.</p>
                             </div>
                             @endif
                             @else
@@ -378,26 +382,49 @@
                 @endif
             </div>
 
-            {{-- ============ LIVE PREVIEW ============ --}}
-            <div class="{{ $card }} p-5 lg:sticky lg:top-20">
-                <h3 class="text-base font-semibold">Hierarchy preview</h3>
-                <p class="mb-3 mt-1 text-sm text-muted-foreground">Updates as you build</p>
+            {{-- ============ RIGHT SIDE : SELECTED VALUES + LIVE PREVIEW ============ --}}
+            <div class="space-y-6 lg:sticky lg:top-20">
 
-                @foreach ($tree as $n)
-                <div wire:key="tree-{{ $loop->index }}"
-                    class="flex items-center gap-2 py-1 text-sm"
-                    style="padding-left: {{ $n['depth'] * 1.25 }}rem">
-                    @if ($n['depth'] > 0)
-                    <span class="text-muted-foreground" aria-hidden="true">└</span>
-                    @endif
-                    <span class="font-medium">{{ $n['name'] }}</span>
-                    <span class="{{ $pillGray }}">{{ $n['label'] }}</span>
+                @if ($tab === 'name' && $selectedLabel && $selectedLabel->Gelb_Type === 'System' && $nameSource)
+                <div class="{{ $card }} p-5">
+                    <h3 class="text-base font-semibold">Selected {{ strtolower($sources[$nameSource] ?? 'values') }}</h3>
+                    <p class="mb-3 mt-1 text-sm text-muted-foreground">{{ count($pickedNames) }} selected</p>
+
+                    <div class="flex max-h-64 flex-wrap gap-2 overflow-y-auto">
+                        @forelse ($pickedNames as $uin => $text)
+                        <span wire:key="picked-{{ $uin }}" class="{{ $pill }} gap-1.5">
+                            {{ $text }}
+                            <button type="button" wire:click="unpick({{ $uin }})" aria-label="Remove {{ $text }}" title="Remove" class="hover:text-white">
+                                <i class="bi bi-x-lg text-[10px]"></i>
+                            </button>
+                        </span>
+                        @empty
+                        <p class="text-sm text-muted-foreground">Nothing selected yet.</p>
+                        @endforelse
+                    </div>
                 </div>
-                @endforeach
-
-                @if (count($tree) === 1)
-                <p class="pt-3 text-sm text-muted-foreground">Names you add will appear under Primary as a tree.</p>
                 @endif
+
+                <div class="{{ $card }} p-5">
+                    <h3 class="text-base font-semibold">Hierarchy preview</h3>
+                    <p class="mb-3 mt-1 text-sm text-muted-foreground">Updates as you build</p>
+
+                    @foreach ($tree as $n)
+                    <div wire:key="tree-{{ $loop->index }}"
+                        class="flex items-center gap-2 py-1 text-sm"
+                        style="padding-left: {{ $n['depth'] * 1.25 }}rem">
+                        @if ($n['depth'] > 0)
+                        <span class="text-muted-foreground" aria-hidden="true">└</span>
+                        @endif
+                        <span class="font-medium">{{ $n['name'] }}</span>
+                        <span class="{{ $pillGray }}">{{ $n['label'] }}</span>
+                    </div>
+                    @endforeach
+
+                    @if (count($tree) === 1)
+                    <p class="pt-3 text-sm text-muted-foreground">Names you add will appear under Primary as a tree.</p>
+                    @endif
+                </div>
             </div>
         </div>
     </main>

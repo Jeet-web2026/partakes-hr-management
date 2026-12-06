@@ -38,12 +38,12 @@ class GeographicalHierarchy extends Page
     public string $labelName = '';
     public string $labelType = 'Self';   // Self (shown as "Administrator") | System
 
-    // Step 3 - geographical name (many per head)
+    // Step 3 - geographical name (many per head, no parent selection)
     public ?int $nameLabel = null;
-    public string $nameText = '';
-    public ?int $nameParent = null;
+    public string $nameText = '';        // Administrator heads: typed name
     public ?string $nameSource = null;   // System heads: master chosen here (country | state | district | pincode)
-    public ?int $nameSourceUin = null;   // System heads: row picked from that master
+    public array $nameSourceUins = [];   // System heads: rows picked (multiselect) from that master
+    public string $sourceSearch = '';    // System heads: search box inside the multiselect
 
     public function mount(): void
     {
@@ -70,9 +70,9 @@ class GeographicalHierarchy extends Page
             'labelType',
             'nameLabel',
             'nameText',
-            'nameParent',
             'nameSource',
-            'nameSourceUin',
+            'nameSourceUins',
+            'sourceSearch',
         ]);
 
         $this->hierParent = $this->svc()->primaryUin((int) $this->orgaUin, (int) $this->userUin);
@@ -98,15 +98,16 @@ class GeographicalHierarchy extends Page
 
     public function updatedNameLabel(): void
     {
-        $this->nameText = '';
-        $this->nameParent = null;
-        $this->nameSource = null;
-        $this->nameSourceUin = null;
+        $this->nameText       = '';
+        $this->nameSource     = null;
+        $this->nameSourceUins = [];
+        $this->sourceSearch   = '';
     }
 
     public function updatedNameSource(): void
     {
-        $this->nameSourceUin = null;   // new master => pick the value again
+        $this->nameSourceUins = [];   // new master => pick the values again
+        $this->sourceSearch   = '';
     }
 
     // ---- Step 1
@@ -150,21 +151,43 @@ class GeographicalHierarchy extends Page
     }
 
     // ---- Step 3
+
+    /** Tick every value currently listed (after the search filter) */
+    public function pickAllShown(): void
+    {
+        $shown = array_keys($this->svc()->sourceOptions($this->nameSource, $this->sourceSearch));
+
+        $this->nameSourceUins = array_values(array_unique(array_merge(
+            array_map('intval', $this->nameSourceUins),
+            array_map('intval', $shown),
+        )));
+    }
+
+    /** Remove one value from the right-side "selected" list */
+    public function unpick(int $uin): void
+    {
+        $this->nameSourceUins = array_values(array_filter(
+            $this->nameSourceUins,
+            fn($u) => (int) $u !== $uin
+        ));
+    }
+
     public function saveName(): void
     {
         $this->run(function () {
-            $this->svc()->createName(
-                (int) $this->orgaUin,
-                (int) $this->userUin,
-                (int) $this->nameLabel,
-                $this->nameText,
-                $this->nameParent,
-                $this->nameSource,
-                $this->nameSourceUin,
-            );
-            $this->nameText = '';
-            $this->nameSourceUin = null;   // keep head + parent + master so several names can be added in a row
-        }, 'Geographical name added');
+            $orga  = (int) $this->orgaUin;
+            $user  = (int) $this->userUin;
+            $label = $this->svc()->labels($orga)->firstWhere('Gelb_UIN', $this->nameLabel);
+
+            if ($label && $label->Gelb_Type === 'System') {
+                // many values from one system master, saved in one go
+                $this->svc()->createSystemNames($orga, $user, (int) $this->nameLabel, $this->nameSource, $this->nameSourceUins);
+                $this->nameSourceUins = [];   // keep head + master so another batch can be added
+            } else {
+                $this->svc()->createName($orga, $user, (int) $this->nameLabel, $this->nameText);
+                $this->nameText = '';
+            }
+        }, 'Geographical name(s) added');
     }
 
     public function deleteName(int $uin): void
@@ -186,6 +209,7 @@ class GeographicalHierarchy extends Page
 
         $selectedLabel = $labels->firstWhere('Gelb_UIN', $this->nameLabel);
         $labelledHeads = $labels->pluck('Gehy_UIN')->all();
+        $isSystemHead  = $selectedLabel && $selectedLabel->Gelb_Type === 'System';
 
         return [
             'heads'          => $heads,
@@ -199,12 +223,13 @@ class GeographicalHierarchy extends Page
             'labels'         => $labels,
             'sources'        => $svc->systemSources(),
             'selectedLabel'  => $selectedLabel,
-            'scope'          => $selectedLabel
-                ? $svc->parentScope($orga, (int) $selectedLabel->Gelb_UIN)
-                : ['needed' => false, 'parent_head' => null, 'parent_label' => null, 'options' => collect()],
-            // values of the master chosen in Step 3 (System heads only)
-            'sourceOptions'  => $selectedLabel && $selectedLabel->Gelb_Type === 'System' && $this->nameSource
-                ? $svc->sourceOptions($this->nameSource)
+            // values of the master chosen in Step 3 (System heads only), filtered by the search box
+            'sourceOptions'  => $isSystemHead && $this->nameSource
+                ? $svc->sourceOptions($this->nameSource, $this->sourceSearch)
+                : [],
+            // the picked values, shown on the right side
+            'pickedNames'    => $isSystemHead && $this->nameSource
+                ? $svc->sourceNames($this->nameSource, array_map('intval', $this->nameSourceUins))
                 : [],
             'names'          => $this->nameLabel ? $allNames->where('Gelb_UIN', $this->nameLabel)->values() : $allNames,
             'nameCount'      => $allNames->count(),
