@@ -16,6 +16,9 @@
     $pill = 'inline-flex items-center rounded border border-[#3c83f6]/30 bg-[#3c83f6]/15 px-2.5 py-0.5 text-xs font-medium text-[#3c83f6]';
     $pillGray = 'inline-flex items-center rounded border border-white/10 bg-white/10 px-2.5 py-0.5 text-xs font-medium text-muted-foreground';
     $delBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-full text-red-400 transition hover:bg-white/10';
+    $editBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-full text-[#3c83f6] transition hover:bg-white/10';
+    $okBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-full text-green-400 transition hover:bg-white/10';
+    $cancelBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition hover:bg-white/10';
 
     $tabs = [
     'hierarchy' => ['1 · Geographical Hierarchy', $headCount],
@@ -96,14 +99,22 @@
                         </thead>
                         <tbody>
                             @foreach ($heads as $h)
-                            @php $hLabel = $labels->firstWhere('Gehy_UIN', $h->Gehy_UIN); @endphp
+                            @php
+                            $hLabel = $labels->firstWhere('Gehy_UIN', $h->Gehy_UIN);
+                            $isEditing = $editKind === 'hier' && $editUin === (int) $h->Gehy_UIN;
+                            @endphp
                             <tr wire:key="hier-{{ $h->Gehy_UIN }}" class="{{ $trRow }}">
                                 <td class="{{ $td }}">
+                                    @if ($isEditing)
+                                    <input type="text" wire:model="editName" wire:keydown.enter="saveEdit" wire:keydown.escape="cancelEdit"
+                                        maxlength="100" x-init="$nextTick(() => $el.focus())" class="{{ $input }}">
+                                    @else
                                     <span class="{{ $h->Gehy_Syst ? 'font-semibold' : '' }}">
                                         {{ $h->Parn_Name ? $h->Gehy_Name . ' > ' . $h->Parn_Name : $h->Gehy_Name }}
                                     </span>
                                     @if ($h->Gehy_Syst)
                                     <span class="{{ $pill }} ml-2">System</span>
+                                    @endif
                                     @endif
                                 </td>
                                 <td class="{{ $td }} text-muted-foreground">{{ $h->Parn_Name ?? '—' }}</td>
@@ -117,7 +128,20 @@
                                     @endif
                                 </td>
                                 <td class="{{ $td }} text-right">
-                                    @unless ($h->Gehy_Syst)
+                                    @if ($isEditing)
+                                    <button type="button" wire:click="saveEdit" aria-label="Save" title="Save" class="{{ $okBtn }}">
+                                        <i class="bi bi-check-lg"></i>
+                                    </button>
+                                    <button type="button" wire:click="cancelEdit" aria-label="Cancel" title="Cancel" class="{{ $cancelBtn }}">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                    @elseif (! $h->Gehy_Syst)
+                                    <button type="button" wire:click="startEdit('hier', {{ $h->Gehy_UIN }})"
+                                        aria-label="Edit {{ $h->Gehy_Name }}" title="Edit" class="{{ $editBtn }}">
+                                        <i class="bi bi-pencil-square"></i>
+                                    </button>
+                                    {{-- a hierarchy that has a hierarchy or a head under it cannot be deleted --}}
+                                    @unless ($h->has_child)
                                     <button type="button"
                                         wire:click="deleteHierarchy({{ $h->Gehy_UIN }})"
                                         wire:confirm="Delete the geographical hierarchy “{{ $h->Gehy_Name }}”?"
@@ -125,6 +149,7 @@
                                         <i class="bi bi-trash"></i>
                                     </button>
                                     @endunless
+                                    @endif
                                 </td>
                             </tr>
                             @endforeach
@@ -213,21 +238,45 @@
                         </thead>
                         <tbody>
                             @forelse ($labels as $l)
+                            @php $isEditing = $editKind === 'label' && $editUin === (int) $l->Gelb_UIN; @endphp
                             <tr wire:key="label-{{ $l->Gelb_UIN }}" class="{{ $trRow }}">
                                 <td class="{{ $td }}">{{ $l->Gehy_Name }}</td>
-                                <td class="{{ $td }}"><span class="{{ $pill }}">{{ $l->Gelb_Name }}</span></td>
+                                <td class="{{ $td }}">
+                                    @if ($isEditing)
+                                    <input type="text" wire:model="editName" wire:keydown.enter="saveEdit" wire:keydown.escape="cancelEdit"
+                                        maxlength="100" x-init="$nextTick(() => $el.focus())" class="{{ $input }}">
+                                    @else
+                                    <span class="{{ $pill }}">{{ $l->Gelb_Name }}</span>
+                                    @endif
+                                </td>
                                 <td class="{{ $td }}">
                                     <span class="{{ $l->Gelb_Type === 'System' ? $pill : $pillGray }}">
                                         {{ $l->Gelb_Type === 'System' ? 'System' : 'Administrator' }}
                                     </span>
                                 </td>
                                 <td class="{{ $td }} text-right">
+                                    @if ($isEditing)
+                                    <button type="button" wire:click="saveEdit" aria-label="Save" title="Save" class="{{ $okBtn }}">
+                                        <i class="bi bi-check-lg"></i>
+                                    </button>
+                                    <button type="button" wire:click="cancelEdit" aria-label="Cancel" title="Cancel" class="{{ $cancelBtn }}">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                    @else
+                                    <button type="button" wire:click="startEdit('label', {{ $l->Gelb_UIN }})"
+                                        aria-label="Edit {{ $l->Gelb_Name }}" title="Edit" class="{{ $editBtn }}">
+                                        <i class="bi bi-pencil-square"></i>
+                                    </button>
+                                    {{-- a head that has names under it cannot be deleted --}}
+                                    @unless ($l->has_child)
                                     <button type="button"
                                         wire:click="deleteLabel({{ $l->Gelb_UIN }})"
                                         wire:confirm="Delete the head “{{ $l->Gelb_Name }}”?"
                                         aria-label="Delete {{ $l->Gelb_Name }}" title="Delete" class="{{ $delBtn }}">
                                         <i class="bi bi-trash"></i>
                                     </button>
+                                    @endunless
+                                    @endif
                                 </td>
                             </tr>
                             @empty
@@ -340,9 +389,19 @@
                 </div>
 
                 <div class="{{ $card }} overflow-x-auto">
-                    <div class="px-5 pt-4">
-                        <h3 class="text-base font-semibold">{{ $selectedLabel ? 'Names in ' . $selectedLabel->Gelb_Name : 'All geographical names' }}</h3>
-                        <p class="mb-3 mt-1 text-sm text-muted-foreground">{{ count($names) }} {{ \Illuminate\Support\Str::plural('name', count($names)) }}</p>
+                    <div class="flex flex-wrap items-end justify-between gap-3 px-5 pt-4">
+                        <div>
+                            <h3 class="text-base font-semibold">{{ $selectedLabel ? 'Names in ' . $selectedLabel->Gelb_Name : 'All geographical names' }}</h3>
+                            <p class="mb-3 mt-1 text-sm text-muted-foreground">
+                                {{ $names->total() }} {{ \Illuminate\Support\Str::plural('name', $names->total()) }}
+                                @if (trim($nameSearch) !== '') matching “{{ $nameSearch }}” @endif
+                            </p>
+                        </div>
+
+                        <div class="mb-3 w-full sm:w-72">
+                            <input type="text" wire:model.live.debounce.300ms="nameSearch"
+                                placeholder="Search name, head or parent…" class="{{ $input }}">
+                        </div>
                     </div>
 
                     <table class="w-full text-sm">
@@ -356,28 +415,105 @@
                         </thead>
                         <tbody>
                             @forelse ($names as $n)
+                            @php $isEditing = $editKind === 'name' && $editUin === (int) $n->Genm_UIN; @endphp
                             <tr wire:key="gname-{{ $n->Genm_UIN }}" class="{{ $trRow }}">
                                 <td class="{{ $td }}"><span class="{{ $pill }}">{{ $n->Gelb_Name }}</span></td>
-                                <td class="{{ $td }}">{{ $n->Genm_Name }}</td>
+                                <td class="{{ $td }}">
+                                    @if ($isEditing)
+                                    <input type="text" wire:model="editName" wire:keydown.enter="saveEdit" wire:keydown.escape="cancelEdit"
+                                        maxlength="150" x-init="$nextTick(() => $el.focus())" class="{{ $input }}">
+                                    @else
+                                    {{ $n->Genm_Name }}
+                                    @endif
+                                </td>
                                 <td class="{{ $td }} text-muted-foreground">{{ $n->Parn_Name ?? 'Primary' }}</td>
                                 <td class="{{ $td }} text-right">
+                                    @if ($isEditing)
+                                    <button type="button" wire:click="saveEdit" aria-label="Save" title="Save" class="{{ $okBtn }}">
+                                        <i class="bi bi-check-lg"></i>
+                                    </button>
+                                    <button type="button" wire:click="cancelEdit" aria-label="Cancel" title="Cancel" class="{{ $cancelBtn }}">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                    @else
+                                    <button type="button" wire:click="startEdit('name', {{ $n->Genm_UIN }})"
+                                        aria-label="Edit {{ $n->Genm_Name }}" title="Edit" class="{{ $editBtn }}">
+                                        <i class="bi bi-pencil-square"></i>
+                                    </button>
+                                    {{-- a name that has names under it cannot be deleted --}}
+                                    @unless ($n->has_child)
                                     <button type="button"
                                         wire:click="deleteName({{ $n->Genm_UIN }})"
                                         wire:confirm="Delete the geographical name “{{ $n->Genm_Name }}”?"
                                         aria-label="Delete {{ $n->Genm_Name }}" title="Delete" class="{{ $delBtn }}">
                                         <i class="bi bi-trash"></i>
                                     </button>
+                                    @endunless
+                                    @endif
                                 </td>
                             </tr>
                             @empty
                             <tr>
                                 <td colspan="4" class="px-5 py-10 text-center text-muted-foreground">
+                                    @if (trim($nameSearch) !== '')
+                                    No names match “{{ $nameSearch }}”.
+                                    @else
                                     {{ $selectedLabel ? 'Add the first name for this head above.' : 'No geographical names yet. Choose a head above to start.' }}
+                                    @endif
                                 </td>
                             </tr>
                             @endforelse
                         </tbody>
                     </table>
+
+                    {{-- ===== pagination ===== --}}
+                    @if ($names->total() > 0)
+                    @php
+                    $cur = $names->currentPage();
+                    $last = $names->lastPage();
+                    $from = max(1, $cur - 2);
+                    $to = min($last, $cur + 2);
+                    $pg = 'inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-white/10 px-2 text-xs hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40';
+                    @endphp
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-3">
+                        <div class="flex items-center gap-3 text-xs text-muted-foreground">
+                            <span>Showing {{ $names->firstItem() }}–{{ $names->lastItem() }} of {{ $names->total() }}</span>
+                            <select wire:model.live="perPage" aria-label="Rows per page"
+                                class="h-8 rounded-md border border-white/10 bg-transparent px-2 text-xs [&>option]:bg-slate-900">
+                                <option value="10">10 / page</option>
+                                <option value="25">25 / page</option>
+                                <option value="50">50 / page</option>
+                            </select>
+                        </div>
+
+                        @if ($last > 1)
+                        <div class="flex items-center gap-1">
+                            <button type="button" wire:click="previousPage" @disabled($names->onFirstPage()) class="{{ $pg }}" aria-label="Previous page">
+                                <i class="bi bi-chevron-left"></i>
+                            </button>
+
+                            @if ($from > 1)
+                            <button type="button" wire:click="gotoPage(1)" class="{{ $pg }}">1</button>
+                            @if ($from > 2) <span class="px-1 text-xs text-muted-foreground">…</span> @endif
+                            @endif
+
+                            @for ($i = $from; $i <= $to; $i++)
+                            <button type="button" wire:click="gotoPage({{ $i }})" wire:key="pg-{{ $i }}"
+                                class="{{ $pg }} {{ $i === $cur ? 'border-[#3c83f6] bg-[#3c83f6]/15 text-[#3c83f6]' : '' }}">{{ $i }}</button>
+                            @endfor
+
+                            @if ($to < $last)
+                            @if ($to < $last - 1) <span class="px-1 text-xs text-muted-foreground">…</span> @endif
+                            <button type="button" wire:click="gotoPage({{ $last }})" class="{{ $pg }}">{{ $last }}</button>
+                            @endif
+
+                            <button type="button" wire:click="nextPage" @disabled(! $names->hasMorePages()) class="{{ $pg }}" aria-label="Next page">
+                                <i class="bi bi-chevron-right"></i>
+                            </button>
+                        </div>
+                        @endif
+                    </div>
+                    @endif
                 </div>
                 @endif
             </div>

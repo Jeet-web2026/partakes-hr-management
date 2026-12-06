@@ -3,6 +3,7 @@
 namespace App\Services\OfficeManagement;
 
 use DomainException;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -114,7 +115,10 @@ class GeographicalHierarchyService
 
     // ---------- Step 1: geographical hierarchy ----------
 
-    /** Flat list in tree order (Primary first), each row has ->depth and ->Parn_Name */
+    /**
+     * Flat list in tree order (Primary first), each row has ->depth, ->Parn_Name
+     * and ->has_child (true when another hierarchy or a head sits under it).
+     */
     public function hierarchies(int $orga): Collection
     {
         $all = DB::table(self::HIER . ' as h')
@@ -126,14 +130,24 @@ class GeographicalHierarchyService
             ->orderBy('h.Gehy_UIN')
             ->get(['h.*', 'p.Gehy_Name as Parn_Name']);
 
+        // hierarchies that already have a child hierarchy
+        $hasChildHier = $all->pluck('Parn_Gehy_UIN')->map(fn($v) => (int) $v)->flip();
+
+        // hierarchies that already have a head
+        $hasHead = DB::table(self::LABL)->where('Orga_UIN', $orga)
+            ->pluck('Gehy_UIN')->map(fn($v) => (int) $v)->flip();
+
         $byParent = $all->groupBy(fn($r) => (int) $r->Parn_Gehy_UIN);
         $out      = collect();
 
-        $walk = function (int $parent, int $depth) use (&$walk, $byParent, $out) {
+        $walk = function (int $parent, int $depth) use (&$walk, $byParent, $out, $hasChildHier, $hasHead) {
             foreach ($byParent->get($parent, []) as $row) {
-                $row->depth = $depth;
+                $uin = (int) $row->Gehy_UIN;
+
+                $row->depth     = $depth;
+                $row->has_child = $hasChildHier->has($uin) || $hasHead->has($uin);
                 $out->push($row);
-                $walk((int) $row->Gehy_UIN, $depth + 1);
+                $walk($uin, $depth + 1);
             }
         };
         $walk(0, 0);
@@ -177,6 +191,27 @@ class GeographicalHierarchyService
         ] + $this->now($user));
     }
 
+    /** Rename a hierarchy. Only the name changes; Primary cannot be renamed. */
+    public function renameHierarchy(int $orga, int $uin, string $name): void
+    {
+        $name = trim($name);
+
+        if ($name === '' || mb_strlen($name) > 100) {
+            throw new DomainException('Enter a geographical hierarchy name (max 100 characters).');
+        }
+
+        $row = DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Gehy_UIN', $uin)->first();
+
+        if (! $row) {
+            throw new DomainException('Geographical hierarchy not found.');
+        }
+        if ($row->Gehy_Syst) {
+            throw new DomainException('Primary is system generated and cannot be edited.');
+        }
+
+        DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Gehy_UIN', $uin)->update(['Gehy_Name' => $name]);
+    }
+
     public function deleteHierarchy(int $orga, int $uin): void
     {
         if ($uin === self::PRIMARY_UIN) {
@@ -203,13 +238,24 @@ class GeographicalHierarchyService
 
     // ---------- Step 2: geographical head (one per hierarchy) ----------
 
+    /** Each row has ->has_child (true when names exist under the head). */
     public function labels(int $orga): Collection
     {
-        return DB::table(self::LABL . ' as l')
+        $rows = DB::table(self::LABL . ' as l')
             ->join(self::HIER . ' as h', 'h.Gehy_UIN', '=', 'l.Gehy_UIN')
             ->where('l.Orga_UIN', $orga)
             ->orderBy('h.Gehy_UIN')
             ->get(['l.*', 'h.Gehy_Name', 'h.Parn_Gehy_UIN']);
+
+        $hasNames = DB::table(self::NAME)->where('Orga_UIN', $orga)
+            ->distinct()->pluck('Gelb_UIN')->map(fn($v) => (int) $v)->flip();
+
+        // plain foreach on purpose: Collection::each() stops when the callback returns false
+        foreach ($rows as $r) {
+            $r->has_child = $hasNames->has((int) $r->Gelb_UIN);
+        }
+
+        return $rows;
     }
 
     public function createLabel(int $orga, int $user, int $hier, string $name, string $type): void
@@ -247,6 +293,22 @@ class GeographicalHierarchyService
         ] + $this->now($user));
     }
 
+    /** Rename a head. Only the name changes (hierarchy and mode stay as they are). */
+    public function renameLabel(int $orga, int $uin, string $name): void
+    {
+        $name = trim($name);
+
+        if ($name === '' || mb_strlen($name) > 100) {
+            throw new DomainException('Enter a geographical head (max 100 characters).');
+        }
+
+        if (! DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $uin)->exists()) {
+            throw new DomainException('Geographical head not found.');
+        }
+
+        DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $uin)->update(['Gelb_Name' => $name]);
+    }
+
     public function deleteLabel(int $orga, int $uin): void
     {
         if (DB::table(self::NAME)->where('Orga_UIN', $orga)->where('Gelb_UIN', $uin)->exists()) {
@@ -258,14 +320,60 @@ class GeographicalHierarchyService
 
     // ---------- Step 3: geographical name (many per head, no parent selection) ----------
 
-    public function names(int $orga): Collection
+    /** Total names (tab badge) */
+    public function nameCount(int $orga): int
     {
-        return DB::table(self::NAME . ' as n')
+        return DB::table(self::NAME)->where('Orga_UIN', $orga)->count();
+    }
+
+    /** One name row (used by the inline edit) */
+    public function findName(int $orga, int $uin): ?object
+    {
+        return DB::table(self::NAME)->where('Orga_UIN', $orga)->where('Genm_UIN', $uin)->first();
+    }
+
+    /**
+     * Paginated + searchable names. Search matches the name, its head and its parent.
+     * Each row has ->has_child (true when another name sits under it).
+     */
+    public function namesPage(int $orga, ?string $search = null, int $perPage = 10): LengthAwarePaginator
+    {
+        $q = DB::table(self::NAME . ' as n')
             ->join(self::LABL . ' as l', 'l.Gelb_UIN', '=', 'n.Gelb_UIN')
             ->leftJoin(self::NAME . ' as p', 'p.Genm_UIN', '=', 'n.Parn_Genm_UIN')
-            ->where('n.Orga_UIN', $orga)
-            ->orderBy('l.Gehy_UIN')->orderBy('n.Genm_Name')
-            ->get(['n.*', 'l.Gelb_Name', 'p.Genm_Name as Parn_Name']);
+            ->where('n.Orga_UIN', $orga);
+
+        $search = trim((string) $search);
+
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+
+            $q->where(function ($w) use ($like) {
+                $w->where('n.Genm_Name', 'like', $like)
+                    ->orWhere('l.Gelb_Name', 'like', $like)
+                    ->orWhere('p.Genm_Name', 'like', $like);
+            });
+        }
+
+        $paginator = $q->orderBy('l.Gehy_UIN')
+            ->orderBy('n.Genm_Name')
+            ->select(['n.*', 'l.Gelb_Name', 'p.Genm_Name as Parn_Name'])
+            ->paginate($perPage);
+
+        // has_child only for the rows on this page
+        $ids = $paginator->getCollection()->pluck('Genm_UIN')->all();
+
+        $parents = $ids
+            ? DB::table(self::NAME)->where('Orga_UIN', $orga)
+            ->whereIn('Parn_Genm_UIN', $ids)->distinct()
+            ->pluck('Parn_Genm_UIN')->map(fn($v) => (int) $v)->flip()
+            : collect();
+
+        foreach ($paginator->getCollection() as $r) {
+            $r->has_child = $parents->has((int) $r->Genm_UIN);
+        }
+
+        return $paginator;
     }
 
     /** Administrator head: one typed name */
@@ -369,6 +477,39 @@ class GeographicalHierarchyService
         DB::table(self::NAME)->insert($rows);
 
         return count($rows);
+    }
+
+    /**
+     * Rename a geographical name. Only the name changes; head, parent and
+     * system-master link (Genm_Srce / Genm_Srce_UIN) stay as they are.
+     */
+    public function renameName(int $orga, int $uin, string $name): void
+    {
+        $name = trim($name);
+
+        if ($name === '' || mb_strlen($name) > 150) {
+            throw new DomainException('Enter a geographical name (max 150 characters).');
+        }
+
+        $row = DB::table(self::NAME)->where('Orga_UIN', $orga)->where('Genm_UIN', $uin)->first();
+
+        if (! $row) {
+            throw new DomainException('Geographical name not found.');
+        }
+
+        $dup = DB::table(self::NAME)
+            ->where('Orga_UIN', $orga)
+            ->where('Gelb_UIN', $row->Gelb_UIN)
+            ->where('Parn_Genm_UIN', $row->Parn_Genm_UIN)
+            ->where('Genm_UIN', '!=', $uin)
+            ->whereRaw('LOWER(Genm_Name) = ?', [mb_strtolower($name)])
+            ->exists();
+
+        if ($dup) {
+            throw new DomainException('This name already exists under this head.');
+        }
+
+        DB::table(self::NAME)->where('Orga_UIN', $orga)->where('Genm_UIN', $uin)->update(['Genm_Name' => $name]);
     }
 
     public function deleteName(int $orga, int $uin): void

@@ -10,11 +10,13 @@ use Filament\Pages\Page;
 use Illuminate\Support\Facades\Session;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
+use Livewire\WithPagination;
 use Throwable;
 
 class GeographicalHierarchy extends Page
 {
     use HasCompanyHeader;
+    use WithPagination;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-globe-alt';
     protected static ?string $navigationLabel = 'Geographical Hierarchy';
@@ -45,6 +47,15 @@ class GeographicalHierarchy extends Page
     public array $nameSourceUins = [];   // System heads: rows picked (multiselect) from that master
     public string $sourceSearch = '';    // System heads: search box inside the multiselect
 
+    // Names table: search + pagination
+    public string $nameSearch = '';
+    public int $perPage = 10;
+
+    // Inline edit (only the name is editable): which row is being edited
+    public ?string $editKind = null;     // hier | label | name
+    public ?int $editUin = null;
+    public string $editName = '';
+
     public function mount(): void
     {
         $this->userUin = (string) Session::get('partaker_user_uin');
@@ -73,8 +84,13 @@ class GeographicalHierarchy extends Page
             'nameSource',
             'nameSourceUins',
             'sourceSearch',
+            'nameSearch',
+            'editKind',
+            'editUin',
+            'editName',
         ]);
 
+        $this->resetPage();
         $this->hierParent = $this->svc()->primaryUin((int) $this->orgaUin, (int) $this->userUin);
     }
 
@@ -96,6 +112,11 @@ class GeographicalHierarchy extends Page
         }
     }
 
+    public function updatedTab(): void
+    {
+        $this->cancelEdit();   // never carry an open edit box to another step
+    }
+
     public function updatedNameLabel(): void
     {
         $this->nameText       = '';
@@ -108,6 +129,65 @@ class GeographicalHierarchy extends Page
     {
         $this->nameSourceUins = [];   // new master => pick the values again
         $this->sourceSearch   = '';
+    }
+
+    public function updatedNameSearch(): void
+    {
+        $this->cancelEdit();
+        $this->resetPage();
+    }
+
+    public function updatedPerPage(): void
+    {
+        $this->cancelEdit();
+        $this->resetPage();
+    }
+
+    // ---- Inline edit (name only)
+
+    public function startEdit(string $kind, int $uin): void
+    {
+        $svc  = $this->svc();
+        $orga = (int) $this->orgaUin;
+
+        $current = match ($kind) {
+            'hier'  => $svc->hierarchies($orga)
+                ->first(fn($r) => (int) $r->Gehy_UIN === $uin && ! $r->Gehy_Syst)?->Gehy_Name,
+            'label' => $svc->labels($orga)
+                ->first(fn($r) => (int) $r->Gelb_UIN === $uin)?->Gelb_Name,
+            'name'  => $svc->findName($orga, $uin)?->Genm_Name,
+            default => null,
+        };
+
+        if ($current === null) {
+            return;
+        }
+
+        $this->editKind = $kind;
+        $this->editUin  = $uin;
+        $this->editName = (string) $current;
+    }
+
+    public function cancelEdit(): void
+    {
+        $this->reset(['editKind', 'editUin', 'editName']);
+    }
+
+    public function saveEdit(): void
+    {
+        $this->run(function () {
+            $orga = (int) $this->orgaUin;
+            $uin  = (int) $this->editUin;
+
+            match ($this->editKind) {
+                'hier'  => $this->svc()->renameHierarchy($orga, $uin, $this->editName),
+                'label' => $this->svc()->renameLabel($orga, $uin, $this->editName),
+                'name'  => $this->svc()->renameName($orga, $uin, $this->editName),
+                default => throw new DomainException('Nothing to update.'),
+            };
+
+            $this->cancelEdit();   // only close the edit box when the save worked
+        }, 'Name updated');
     }
 
     // ---- Step 1
@@ -124,6 +204,7 @@ class GeographicalHierarchy extends Page
     {
         $this->run(function () use ($uin) {
             $this->svc()->deleteHierarchy((int) $this->orgaUin, $uin);
+            $this->cancelEdit();
             $this->hierParent = $this->svc()->primaryUin((int) $this->orgaUin, (int) $this->userUin);
         }, 'Geographical hierarchy deleted');
     }
@@ -147,7 +228,10 @@ class GeographicalHierarchy extends Page
 
     public function deleteLabel(int $uin): void
     {
-        $this->run(fn() => $this->svc()->deleteLabel((int) $this->orgaUin, $uin), 'Geographical head deleted');
+        $this->run(function () use ($uin) {
+            $this->svc()->deleteLabel((int) $this->orgaUin, $uin);
+            $this->cancelEdit();
+        }, 'Geographical head deleted');
     }
 
     // ---- Step 3
@@ -192,7 +276,10 @@ class GeographicalHierarchy extends Page
 
     public function deleteName(int $uin): void
     {
-        $this->run(fn() => $this->svc()->deleteName((int) $this->orgaUin, $uin), 'Geographical name deleted');
+        $this->run(function () use ($uin) {
+            $this->svc()->deleteName((int) $this->orgaUin, $uin);
+            $this->cancelEdit();
+        }, 'Geographical name deleted');
     }
 
     protected function getViewData(): array
@@ -203,9 +290,17 @@ class GeographicalHierarchy extends Page
         // Primary is the single system row (id 10001); this only checks that it exists
         $svc->ensurePrimary($orga, (int) $this->userUin);
 
-        $heads    = $svc->hierarchies($orga);
-        $labels   = $svc->labels($orga);
-        $allNames = $svc->names($orga);
+        $heads  = $svc->hierarchies($orga);
+        $labels = $svc->labels($orga);
+
+        $perPage = in_array($this->perPage, [10, 25, 50], true) ? $this->perPage : 10;
+        $names   = $svc->namesPage($orga, $this->nameSearch, $perPage);
+
+        // deleted the last row of the last page => step back to the last page that still has rows
+        if ($names->isEmpty() && $names->currentPage() > 1) {
+            $this->setPage($names->lastPage());
+            $names = $svc->namesPage($orga, $this->nameSearch, $perPage);
+        }
 
         $selectedLabel = $labels->firstWhere('Gelb_UIN', $this->nameLabel);
         $labelledHeads = $labels->pluck('Gehy_UIN')->all();
@@ -231,8 +326,8 @@ class GeographicalHierarchy extends Page
             'pickedNames'    => $isSystemHead && $this->nameSource
                 ? $svc->sourceNames($this->nameSource, array_map('intval', $this->nameSourceUins))
                 : [],
-            'names'          => $allNames,
-            'nameCount'      => $allNames->count(),
+            'names'          => $names,                    // paginator (search + pages)
+            'nameCount'      => $svc->nameCount($orga),    // tab badge = all names
             'tree'           => $svc->tree($orga),
         ];
     }
