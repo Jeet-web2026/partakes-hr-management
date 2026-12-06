@@ -496,18 +496,18 @@
                             @endif
 
                             @for ($i = $from; $i <= $to; $i++)
-                            <button type="button" wire:click="gotoPage({{ $i }})" wire:key="pg-{{ $i }}"
+                                <button type="button" wire:click="gotoPage({{ $i }})" wire:key="pg-{{ $i }}"
                                 class="{{ $pg }} {{ $i === $cur ? 'border-[#3c83f6] bg-[#3c83f6]/15 text-[#3c83f6]' : '' }}">{{ $i }}</button>
-                            @endfor
+                                @endfor
 
-                            @if ($to < $last)
-                            @if ($to < $last - 1) <span class="px-1 text-xs text-muted-foreground">…</span> @endif
-                            <button type="button" wire:click="gotoPage({{ $last }})" class="{{ $pg }}">{{ $last }}</button>
-                            @endif
+                                @if ($to < $last)
+                                    @if ($to < $last - 1) <span class="px-1 text-xs text-muted-foreground">…</span> @endif
+                                    <button type="button" wire:click="gotoPage({{ $last }})" class="{{ $pg }}">{{ $last }}</button>
+                                    @endif
 
-                            <button type="button" wire:click="nextPage" @disabled(! $names->hasMorePages()) class="{{ $pg }}" aria-label="Next page">
-                                <i class="bi bi-chevron-right"></i>
-                            </button>
+                                    <button type="button" wire:click="nextPage" @disabled(! $names->hasMorePages()) class="{{ $pg }}" aria-label="Next page">
+                                        <i class="bi bi-chevron-right"></i>
+                                    </button>
                         </div>
                         @endif
                     </div>
@@ -544,7 +544,7 @@
                     <p class="mb-3 mt-1 text-sm text-muted-foreground">Updates as you build</p>
 
                     @foreach ($tree as $n)
-                    <div wire:key="tree-{{ $loop->index }}"
+                    <div wire:key="tree-{{ $treePage }}-{{ $loop->index }}"
                         class="flex items-center gap-2 py-1 text-sm"
                         style="padding-left: {{ $n['depth'] * 1.25 }}rem">
                         @if ($n['depth'] > 0)
@@ -555,8 +555,25 @@
                     </div>
                     @endforeach
 
-                    @if (count($tree) === 1)
+                    @if ($treeTotal === 0)
                     <p class="pt-3 text-sm text-muted-foreground">Names you add will appear under Primary as a tree.</p>
+                    @endif
+
+                    @if ($treeLast > 1)
+                    @php $pgBtn = 'inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-white/10 px-2 text-xs hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40'; @endphp
+                    <div class="mt-3 flex items-center justify-between border-t border-white/10 pt-3">
+                        <span class="text-xs text-muted-foreground">
+                            {{ $treeFrom }}–{{ $treeTo }} of {{ $treeTotal }} · Page {{ $treePage }}/{{ $treeLast }}
+                        </span>
+                        <div class="flex items-center gap-1">
+                            <button type="button" wire:click="previewPrev" @disabled($treePage <=1) class="{{ $pgBtn }}" aria-label="Previous page">
+                                <i class="bi bi-chevron-left"></i>
+                            </button>
+                            <button type="button" wire:click="previewNext" @disabled($treePage>= $treeLast) class="{{ $pgBtn }}" aria-label="Next page">
+                                <i class="bi bi-chevron-right"></i>
+                            </button>
+                        </div>
+                    </div>
                     @endif
                 </div>
             </div>

@@ -29,6 +29,9 @@ class GeographicalHierarchy extends Page
     #[Locked]
     public string $orgaUin = '';
 
+    public int $previewPage = 1;
+    private const PREVIEW_PER_PAGE = 15;
+
     public string $tab = 'hierarchy';   // hierarchy | label (shown as "Geographical Head") | name
 
     // Step 1 - geographical hierarchy (Primary can have many children, every other hierarchy only one)
@@ -85,6 +88,7 @@ class GeographicalHierarchy extends Page
             'nameSourceUins',
             'sourceSearch',
             'nameSearch',
+            'previewPage',
             'editKind',
             'editUin',
             'editName',
@@ -141,6 +145,16 @@ class GeographicalHierarchy extends Page
     {
         $this->cancelEdit();
         $this->resetPage();
+    }
+
+    public function previewPrev(): void
+    {
+        $this->previewPage = max(1, $this->previewPage - 1);
+    }
+
+    public function previewNext(): void
+    {
+        $this->previewPage++;   // clamped to the last page in getViewData()
     }
 
     // ---- Inline edit (name only)
@@ -286,6 +300,12 @@ class GeographicalHierarchy extends Page
     {
         $svc  = $this->svc();
         $orga = (int) $this->orgaUin;
+        $tree      = $svc->tree($orga);
+        $primary   = array_shift($tree);
+        $treeTotal = count($tree);
+        $treeLast  = max(1, (int) ceil($treeTotal / self::PREVIEW_PER_PAGE));
+        $this->previewPage = min(max(1, $this->previewPage), $treeLast);   // e.g. after deleting rows
+        $treePageRows = array_slice($tree, ($this->previewPage - 1) * self::PREVIEW_PER_PAGE, self::PREVIEW_PER_PAGE);
 
         // Primary is the single system row (id 10001); this only checks that it exists
         $svc->ensurePrimary($orga, (int) $this->userUin);
@@ -328,7 +348,12 @@ class GeographicalHierarchy extends Page
                 : [],
             'names'          => $names,                    // paginator (search + pages)
             'nameCount'      => $svc->nameCount($orga),    // tab badge = all names
-            'tree'           => $svc->tree($orga),
+            'tree'           => array_merge([$primary], $treePageRows),
+            'treeTotal'      => $treeTotal,                // names in the preview (without Primary)
+            'treePage'       => $this->previewPage,
+            'treeLast'       => $treeLast,
+            'treeFrom'       => $treeTotal ? (($this->previewPage - 1) * self::PREVIEW_PER_PAGE) + 1 : 0,
+            'treeTo'         => min($this->previewPage * self::PREVIEW_PER_PAGE, $treeTotal),
         ];
     }
 }
