@@ -231,7 +231,7 @@ class GeographicalHierarchy extends Page
             'pickedNames'    => $isSystemHead && $this->nameSource
                 ? $svc->sourceNames($this->nameSource, array_map('intval', $this->nameSourceUins))
                 : [],
-            'names'          => $this->nameLabel ? $allNames->where('Gelb_UIN', $this->nameLabel)->values() : $allNames,
+            'names'          => $allNames,
             'nameCount'      => $allNames->count(),
             'tree'           => $svc->tree($orga),
         ];
