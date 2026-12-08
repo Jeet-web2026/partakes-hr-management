@@ -93,7 +93,7 @@
                             <tr class="{{ $theadRow }}">
                                 <th class="{{ $th }}">Hierarchy</th>
                                 <th class="{{ $th }}">Under</th>
-                                <th class="{{ $th }}">Head</th>
+                                <th class="{{ $th }} hidden">Head</th>
                                 <th class="{{ $th }} text-right">Action</th>
                             </tr>
                         </thead>
@@ -118,7 +118,7 @@
                                     @endif
                                 </td>
                                 <td class="{{ $td }} text-muted-foreground">{{ $h->Parn_Name ?? '—' }}</td>
-                                <td class="{{ $td }}">
+                                <td class="{{ $td }} hidden">
                                     @if ($h->Gehy_Syst)
                                     <span class="text-muted-foreground">—</span>
                                     @elseif ($hLabel)
@@ -230,8 +230,8 @@
                     <table class="w-full text-sm">
                         <thead>
                             <tr class="{{ $theadRow }}">
-                                <th class="{{ $th }}">Hierarchy</th>
                                 <th class="{{ $th }}">Head</th>
+                                <th class="{{ $th }}">Hierarchy</th>
                                 <th class="{{ $th }}">Mode</th>
                                 <th class="{{ $th }} text-right">Action</th>
                             </tr>
@@ -240,15 +240,15 @@
                             @forelse ($labels as $l)
                             @php $isEditing = $editKind === 'label' && $editUin === (int) $l->Gelb_UIN; @endphp
                             <tr wire:key="label-{{ $l->Gelb_UIN }}" class="{{ $trRow }}">
-                                <td class="{{ $td }}">{{ $l->Gehy_Name }}</td>
                                 <td class="{{ $td }}">
                                     @if ($isEditing)
                                     <input type="text" wire:model="editName" wire:keydown.enter="saveEdit" wire:keydown.escape="cancelEdit"
                                         maxlength="100" x-init="$nextTick(() => $el.focus())" class="{{ $input }}">
                                     @else
-                                    <span class="{{ $pill }}">{{ $l->Gelb_Name }}</span>
+                                    <span class="text-white">{{ $l->Gelb_Name }}</span>
                                     @endif
                                 </td>
+                                <td class="{{ $td }}">{{ $l->Gehy_Name }}</td>
                                 <td class="{{ $td }}">
                                     <span class="{{ $l->Gelb_Type === 'System' ? $pill : $pillGray }}">
                                         {{ $l->Gelb_Type === 'System' ? 'System' : 'Administrator' }}
