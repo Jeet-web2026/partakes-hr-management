@@ -176,12 +176,12 @@ class GeographicalHierarchyService
         }
 
         // one parent -> one child hierarchy, except Primary which can have many
-        if (
-            ! $parentRow->Gehy_Syst
-            && DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Parn_Gehy_UIN', $parent)->exists()
-        ) {
-            throw new DomainException('This hierarchy already has one hierarchy under it. Only one is allowed.');
-        }
+        // if (
+        //     ! $parentRow->Gehy_Syst
+        //     && DB::table(self::HIER)->where('Orga_UIN', $orga)->where('Parn_Gehy_UIN', $parent)->exists()
+        // ) {
+        //     throw new DomainException('This hierarchy already has one hierarchy under it. Only one is allowed.');
+        // }
 
         return (int) DB::table(self::HIER)->insertGetId([
             'Orga_UIN' => $orga,                 // the hierarchy belongs to the organisation that creates it

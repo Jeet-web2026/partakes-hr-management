@@ -344,9 +344,7 @@ class GeographicalHierarchy extends Page
             'headCount'      => $heads->where('Gehy_Syst', 0)->count(),
             // Primary is always listed (many children allowed);
             // every other hierarchy is listed only while it has no child (one to one)
-            'parentChoices'  => $heads->filter(
-                fn($h) => $h->Gehy_Syst || ! $heads->contains('Parn_Gehy_UIN', $h->Gehy_UIN)
-            )->values(),
+            'parentChoices'  => $heads->values(),
             'availableHeads' => $heads->filter(fn($h) => ! $h->Gehy_Syst && ! in_array($h->Gehy_UIN, $labelledHeads)),
             'labels'         => $labels,
             'sources'        => $svc->systemSources(),
