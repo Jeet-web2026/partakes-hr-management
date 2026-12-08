@@ -250,7 +250,7 @@
                                 </td>
                                 <td class="{{ $td }}">{{ $l->Gehy_Name }}</td>
                                 <td class="{{ $td }}">
-                                    <span class="{{ $l->Gelb_Type === 'System' ? $pill : $pillGray }}">
+                                    <span class="{{ $l->Gelb_Type === 'System' ? $pill : 'inline-flex items-center rounded border border-green-500/30 bg-green-500/15 px-2.5 py-0.5 text-xs font-medium text-green-600' }}">
                                         {{ $l->Gelb_Type === 'System' ? 'System' : 'Administrator' }}
                                     </span>
                                 </td>
