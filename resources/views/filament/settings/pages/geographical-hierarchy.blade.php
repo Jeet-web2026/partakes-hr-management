@@ -231,8 +231,8 @@
                         <thead>
                             <tr class="{{ $theadRow }}">
                                 <th class="{{ $th }}">Head</th>
-                                <th class="{{ $th }}">Hierarchy</th>
                                 <th class="{{ $th }}">Mode</th>
+                                <th class="{{ $th }}">Hierarchy</th>
                                 <th class="{{ $th }} text-right">Action</th>
                             </tr>
                         </thead>
@@ -248,12 +248,12 @@
                                     <span class="text-white">{{ $l->Gelb_Name }}</span>
                                     @endif
                                 </td>
-                                <td class="{{ $td }}">{{ $l->Gehy_Name }}</td>
                                 <td class="{{ $td }}">
                                     <span class="{{ $l->Gelb_Type === 'System' ? $pill : 'inline-flex items-center rounded border border-green-500/30 bg-green-500/15 px-2.5 py-0.5 text-xs font-medium text-green-600' }}">
                                         {{ $l->Gelb_Type === 'System' ? 'System' : 'Administrator' }}
                                     </span>
                                 </td>
+                                <td class="{{ $td }}">{{ $l->Gehy_Name }}</td>
                                 <td class="{{ $td }} text-right">
                                     @if ($isEditing)
                                     <button type="button" wire:click="saveEdit" aria-label="Save" title="Save" class="{{ $okBtn }}">
