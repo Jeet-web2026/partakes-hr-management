@@ -409,7 +409,7 @@
                         <thead>
                             <tr class="{{ $theadRow }}">
                                 <th class="{{ $th }}">Name</th>
-                                <th class="{{ $th }}">Parent</th>
+                                <th class="{{ $th }}">Head</th>
                                 <th class="{{ $th }} text-right">Action</th>
                             </tr>
                         </thead>
@@ -425,7 +425,7 @@
                                     {{ $n->Genm_Name }}
                                     @endif
                                 </td>
-                                <td class="{{ $td }} text-muted-foreground">{{ $n->Parn_Name ?? 'Primary' }}</td>
+                                <td class="{{ $td }} text-muted-foreground">{{ $n->Gelb_Name ?? 'Primary' }}</td>
                                 <td class="{{ $td }} text-right">
                                     @if ($isEditing)
                                     <button type="button" wire:click="saveEdit" aria-label="Save" title="Save" class="{{ $okBtn }}">
