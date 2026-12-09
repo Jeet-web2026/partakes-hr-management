@@ -17,11 +17,13 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\WithPagination;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Throwable;
 
 class InterviewSteps extends Page
 {
-    use HasCompanyHeader;
+    use HasCompanyHeader, WithPagination;
 
     protected static ?string $navigationLabel = 'Recruitment Steps';
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedQueueList;
@@ -29,6 +31,10 @@ class InterviewSteps extends Page
     protected static ?string $slug = 'interview-steps';
 
     protected string $view = 'filament.settings.pages.interview-steps';
+
+    private const PER_PAGE_OPTIONS = [5, 10, 25, 50];
+
+    public int|string $perPage = 10;
 
     /** Selected stage (Stage_UIN). Read-only when editing, selectable when adding. */
     public ?string $editStage = null;
@@ -77,24 +83,45 @@ class InterviewSteps extends Page
     }
 
     #[Computed]
-    public function steps(): Collection
+    public function steps(): LengthAwarePaginator
     {
         $steps = app(MastIntvStepService::class)->listForOrganisation($this->orgaUin);
         $term  = mb_strtolower(trim($this->search));
 
-        if ($term === '') {
-            return $steps;
-        }
-
-        return $steps
-            ->filter(function ($step) use ($term) {
+        if ($term !== '') {
+            $steps = $steps->filter(function ($step) use ($term) {
                 $names = (array) $step->Intv_Step_Name;
 
                 return collect((array) $step->placeholder_list)
                     ->map(fn($placeholder, $i) => filled($names[$i] ?? null) ? $names[$i] : $placeholder)
                     ->contains(fn($name) => str_contains(mb_strtolower((string) $name), $term));
-            })
-            ->values();
+            });
+        }
+
+        // Don't trust a page size sent from the browser
+        $perPage = in_array((int) $this->perPage, self::PER_PAGE_OPTIONS, true)
+            ? (int) $this->perPage
+            : 10;
+
+        $total = $steps->count();
+        $page  = max(1, min((int) $this->getPage(), (int) ceil($total / $perPage)));
+
+        return new LengthAwarePaginator(
+            $steps->forPage($page, $perPage)->values(),
+            $total,
+            $perPage,
+            $page,
+        );
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedPerPage(): void
+    {
+        $this->resetPage();
     }
 
     /** Stau_UIN => Stau_Name, used by the table badge and the modal dropdown. */

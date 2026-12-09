@@ -386,8 +386,18 @@
                     @endforelse
                 </tbody>
             </table>
+
         </div>
 
+        <div class="flex items-center justify-end gap-2 text-sm mt-4">
+            <button type="button" wire:click="previousPage" @disabled($this->steps->onFirstPage())
+                class="rounded border border-white/10 px-3 py-1.5 disabled:opacity-40">Previous</button>
+
+            <span>Page {{ $this->steps->currentPage() }} of {{ $this->steps->lastPage() }}</span>
+
+            <button type="button" wire:click="nextPage" @disabled(! $this->steps->hasMorePages())
+                class="rounded border border-white/10 px-3 py-1.5 disabled:opacity-40">Next</button>
+        </div>
         <!-- Mobile Cards (HIDDEN: the table above is used on all sizes) -->
         <div id="mobileAgreementList" class="hidden space-y-3"></div>
 
