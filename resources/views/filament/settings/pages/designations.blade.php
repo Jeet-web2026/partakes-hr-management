@@ -90,6 +90,8 @@
                         <th class="px-5 py-3">Designation</th>
                         <th class="px-5 py-3">Designation Type</th>
                         <th class="px-5 py-3">Parent Designation</th>
+                        <th class="px-5 py-3">Department</th>
+                        <th class="px-5 py-3">Project</th>
                         <th class="px-5 py-3">Description</th>
                         <th class="px-5 py-3">Status</th>
                         <th class="px-5 py-3 text-right">Action</th>
@@ -104,6 +106,8 @@
                         <td class="px-5 py-3 whitespace-nowrap text-muted-foreground">
                             {{ $designation->parent?->Dsig_Name ?? 'Primary Designation' }}
                         </td>
+                        <td class="px-5 py-3 whitespace-nowrap">{{ $designation->department?->Dept_name ?? '—' }}</td>
+                        <td class="px-5 py-3 whitespace-nowrap">{{ $designation->project?->Proj_name ?? '—' }}</td>
                         <td class="px-5 py-3">
                             <div class="line-clamp-2 max-w-2xl text-muted-foreground">{{ $designation->Dsig_Desp ?: '—' }}</div>
                         </td>
@@ -292,6 +296,36 @@
                     @error('formDesc')
                     <p class="mt-1 text-xs text-red-400">{{ $message }}</p>
                     @enderror
+                </div>
+
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <label class="mb-1 block text-sm font-medium">Department <span class="text-red-400">*</span></label>
+                        <select wire:model="formDept"
+                            class="h-10 w-full rounded-md border border-white/10 bg-transparent px-3 text-sm text-white focus:outline-none">
+                            <option value="" class="bg-slate-800">Select department</option>
+                            @foreach ($this->departmentOptions as $value => $label)
+                            <option value="{{ $value }}" class="bg-slate-800">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        @error('formDept')
+                        <p class="mt-1 text-xs text-red-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
+                        <label class="mb-1 block text-sm font-medium">Project <span class="text-red-400">*</span></label>
+                        <select wire:model="formProj"
+                            class="h-10 w-full rounded-md border border-white/10 bg-transparent px-3 text-sm text-white focus:outline-none">
+                            <option value="" class="bg-slate-800">Select project</option>
+                            @foreach ($this->projectOptions as $value => $label)
+                            <option value="{{ $value }}" class="bg-slate-800">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        @error('formProj')
+                        <p class="mt-1 text-xs text-red-400">{{ $message }}</p>
+                        @enderror
+                    </div>
                 </div>
 
                 <div>

@@ -96,6 +96,8 @@ class MastDsigService
         string $userUin,
         string $designationType,
         int $parentUin = 0,
+        int $deptUin,
+        int $projUin,
     ): MastDsig {
         return $this->designations->create([
             'Dsig_Name' => $name,
@@ -106,6 +108,8 @@ class MastDsigService
             'MoBy' => (int) $userUin,
             'Dsig_Type' => $designationType,
             'Parn_Dsig_UIN' => $parentUin,
+            'Dept_UIN' => $deptUin,
+            'Proj_UIN' => $projUin,
         ]);
     }
 

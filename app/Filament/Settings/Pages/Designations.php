@@ -16,6 +16,8 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\WithPagination;
+use App\Models\MastDept;
+use App\Models\MastProj;
 use Throwable;
 
 class Designations extends Page
@@ -30,6 +32,9 @@ class Designations extends Page
     public const PER_PAGE_OPTIONS = [50, 100, 250];
 
     public int $perPage = 100;
+
+    public string $formDept = '';
+    public string $formProj = '';
 
     protected string $view = 'filament.settings.pages.designations';
 
@@ -96,11 +101,15 @@ class Designations extends Page
     #[Computed]
     public function designations(): LengthAwarePaginator
     {
-        return app(MastDsigService::class)->paginateForOrganisation(
+        $designations = app(MastDsigService::class)->paginateForOrganisation(
             $this->orgaUin,
             $this->search,
             $this->perPage,
         );
+
+        $designations->load(['department', 'project']);
+
+        return $designations;
     }
 
     public function updatingSearch(): void
@@ -144,6 +153,8 @@ class Designations extends Page
         $this->formStatus = (string) $designation->Dsig_Stau;
         $this->formType = $designation->Dsig_Type?->value ?? '';
         $this->formParent = (string) ($designation->Parn_Dsig_UIN ?? 0);
+        $this->formDept = (string) $designation->Dept_UIN;
+        $this->formProj = (string) $designation->Proj_UIN;
         $this->showForm = true;
     }
 
@@ -163,6 +174,8 @@ class Designations extends Page
             'formType'   => ['required', Rule::enum(DesignationType::class)],
             // only Primary (0) or a designation of the same type / organisation (never itself or its children)
             'formParent' => ['required', Rule::in(array_merge([0], array_keys($this->parentOptions)))],
+            'formDept' => ['required', Rule::in(array_keys($this->departmentOptions))],
+            'formProj' => ['required', Rule::in(array_keys($this->projectOptions))],
         ]);
 
         $service = app(MastDsigService::class);
@@ -181,6 +194,8 @@ class Designations extends Page
                     'Dsig_Stau' => (int) $this->formStatus,
                     'Dsig_Type' => $this->formType,
                     'Parn_Dsig_UIN' => (int) $this->formParent,
+                    'Dept_UIN' => (int) $this->formDept,
+                    'Proj_UIN' => (int) $this->formProj,
                 ], $this->userUin);
 
                 session()->now('success', 'Designation updated successfully.');
@@ -193,6 +208,8 @@ class Designations extends Page
                     $this->userUin,
                     $this->formType,
                     (int) $this->formParent,
+                    (int) $this->formDept,
+                    (int) $this->formProj,
                 );
 
                 session()->now('success', 'Designation added successfully.');
@@ -239,7 +256,7 @@ class Designations extends Page
 
     protected function resetForm(): void
     {
-        $this->reset(['showForm', 'editingUin', 'formName', 'formDesc', 'formType', 'formParent']);
+        $this->reset(['showForm', 'editingUin', 'formName', 'formDesc', 'formType', 'formParent', 'formDept', 'formProj']);
         $this->formStatus = (string) MastDsigService::STATUS_ACTIVE;
         $this->formParent = '0';
         $this->resetErrorBag();
@@ -252,5 +269,27 @@ class Designations extends Page
         abort_unless($designation, 404);
 
         return $designation;
+    }
+
+    #[Computed]
+    public function departmentOptions(): array
+    {
+        return MastDept::query()
+            ->where('Orga_UIN', (int) $this->orgaUin)
+            ->where(fn($q) => $q->whereNull('parn_Dept_id')->orWhereColumn('Dept_UIN', '!=', 'parn_Dept_id'))
+            ->orderBy('Dept_name')
+            ->pluck('Dept_name', 'Dept_UIN')
+            ->all();
+    }
+
+    #[Computed]
+    public function projectOptions(): array
+    {
+        return MastProj::query()
+            ->where('Orga_UIN', (int) $this->orgaUin)
+            ->where(fn($q) => $q->whereNull('parn_Proj_id')->orWhereColumn('Proj_UIN', '!=', 'parn_Proj_id'))
+            ->orderBy('Proj_name')
+            ->pluck('Proj_name', 'Proj_UIN')
+            ->all();
     }
 }

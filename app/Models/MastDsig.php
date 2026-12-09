@@ -28,6 +28,8 @@ class MastDsig extends Model
         'MoBy',
         'Dsig_Type',
         'Parn_Dsig_UIN',
+        'Dept_UIN',
+        'Proj_UIN',
     ];
 
     protected function casts(): array
@@ -39,6 +41,8 @@ class MastDsig extends Model
             'CrOn' => 'datetime',
             'MoOn' => 'datetime',
             'Dsig_Type' => DesignationType::class,
+            'Dept_UIN' => 'integer',
+            'Proj_UIN' => 'integer',
         ];
     }
 
@@ -56,5 +60,15 @@ class MastDsig extends Model
     public function children(): HasMany
     {
         return $this->hasMany(self::class, 'Parn_Dsig_UIN', 'Dsig_UIN');
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(MastDept::class, 'Dept_UIN', 'Dept_UIN');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(MastProj::class, 'Proj_UIN', 'Proj_UIN');
     }
 }
