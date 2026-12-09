@@ -99,6 +99,7 @@
                         </thead>
                         <tbody>
                             @foreach ($heads as $h)
+                            @continue($h->Gehy_Name === 'Primary')
                             @php
                             $hLabel = $labels->firstWhere('Gehy_UIN', $h->Gehy_UIN);
                             $isEditing = $editKind === 'hier' && $editUin === (int) $h->Gehy_UIN;
