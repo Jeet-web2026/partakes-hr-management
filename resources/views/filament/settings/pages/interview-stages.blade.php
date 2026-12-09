@@ -48,7 +48,13 @@
                     @forelse ($this->stages as $stage)
                     <tr wire:key="stage-{{ $stage->getKey() }}" class="border-b border-white/5 last:border-0 hover:bg-white/[0.03]">
                         <td class="px-5 py-3 whitespace-nowrap">Stage {{ $loop->iteration }}</td>
-                        <td class="px-5 py-3">{{ $stage->Stage_Name }}</td>
+                        <td class="px-5 py-3">
+                            <div>{{ $stage->Stage_Name }}</div>
+
+                            @if ($stage->description !== '')
+                            <div class="mt-0.5 text-xs text-muted-foreground">({{ $stage->description }})</div>
+                            @endif
+                        </td>
                         <td class="px-5 py-3">
                             @if ($stage->status->Stau_Name === 'Active')
                             <span class="inline-flex rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-400">Active</span>
@@ -120,6 +126,16 @@
                     @error('editName')
                     <p class="mt-1 text-xs text-red-400">{{ $message }}</p>
                     @enderror
+                </div>
+
+                <div>
+                    <label for="editDescription" class="mb-1 block text-sm font-medium">Description</label>
+                    <textarea
+                        id="editDescription"
+                        wire:model="editDescription"
+                        rows="3"
+                        disabled
+                        class="w-full resize-none rounded-md border border-white/10 bg-white/5 px-3 py-2 text-sm text-muted-foreground cursor-not-allowed"></textarea>
                 </div>
 
                 <div>

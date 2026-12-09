@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -17,6 +18,7 @@ class InterviewStep extends Model
 
     protected $fillable = [
         'Stage_Name',
+        'Stge_Desp',
         'Stage_Status',
         'Orga_UIN',
         'Cr_By',
@@ -60,5 +62,10 @@ class InterviewStep extends Model
             ->whereDoesntHave('hasStep', fn(Builder $entry) => $entry
                 ->where('Orga_UIN', $orgaUin)
                 ->where('Aply_UIN', $aplyUin));
+    }
+
+    protected function description(): Attribute
+    {
+        return Attribute::get(fn() => $this->Stge_Desp === '0' ? '' : (string) $this->Stge_Desp);
     }
 }

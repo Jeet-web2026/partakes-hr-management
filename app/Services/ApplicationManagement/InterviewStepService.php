@@ -5,18 +5,12 @@ namespace App\Services\ApplicationManagement;
 use App\Models\InterviewStep;
 use App\Repositories\Contracts\InterviewStepRepositoryInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class InterviewStepService
 {
-    public const DEFAULT_STEPS = [
-        ['name' => 'New Candidate', 'sort' => 1, 'status' => 100202],
-        ['name' => 'Candidate Short Listed', 'sort' => 2, 'status' => 100202],
-        ['name' => 'Schedule Interview', 'sort' => 3, 'status' => 100201],
-        ['name' => 'Candidate Selected', 'sort' => 4, 'status' => 100202],
-        ['name' => 'Offer Letter Issued', 'sort' => 5, 'status' => 100202],
-        ['name' => 'Offer Accepted', 'sort' => 6, 'status' => 100202]
-    ];
+    private const TEMPLATE_ORG = '101';
 
     public function __construct(
         private readonly InterviewStepRepositoryInterface $steps,
@@ -44,11 +38,29 @@ class InterviewStepService
 
     public function seedDefaults(string $orgUin, string $userUin): int
     {
-        foreach (self::DEFAULT_STEPS as $step) {
-            $this->steps->upsertByName($step['name'], $step['sort'], $step['status'], $orgUin, $userUin);
-        }
+        return DB::transaction(function () use ($orgUin, $userUin) {
+            $templates = InterviewStep::query()
+                ->forOrganisation(self::TEMPLATE_ORG)
+                ->where('Cr_By', self::TEMPLATE_ORG)
+                ->orderBy('Stage_UIN')
+                ->lockForUpdate()
+                ->get();
 
-        return count(self::DEFAULT_STEPS);
+            if (InterviewStep::query()->forOrganisation($orgUin)->exists()) {
+                return 0;
+            }
+
+            foreach ($templates as $index => $template) {
+                $template->replicate()->forceFill([
+                    'Orga_UIN'   => $orgUin,
+                    'Cr_By'      => $userUin,
+                    'Mo_By'      => $userUin,
+                    'Stage_Sort' => $index + 1,
+                ])->save();
+            }
+
+            return $templates->count();
+        });
     }
 
     public function listForOrganisation(string $orgaUin): Collection

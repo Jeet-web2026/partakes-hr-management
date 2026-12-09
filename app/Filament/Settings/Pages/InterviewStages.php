@@ -33,6 +33,9 @@ class InterviewStages extends Page
     public string $userUin = '';
 
     #[Locked]
+    public string $editDescription = '';
+
+    #[Locked]
     public string $orgaUin = '';
 
     #[Locked]
@@ -77,12 +80,13 @@ class InterviewStages extends Page
         $this->editingId = (string) $stage->getKey();
         $this->editName = (string) $stage->{self::NAME_COLUMN};
         $this->editStatus = $stage->Stage_Status;
+        $this->editDescription = $stage->description;
         $this->resetErrorBag();
     }
 
     public function closeEdit(): void
     {
-        $this->reset(['editingId', 'editName']);
+        $this->reset(['editingId', 'editName', 'editDescription']);
         $this->editStatus = 'active';
         $this->resetErrorBag();
     }
