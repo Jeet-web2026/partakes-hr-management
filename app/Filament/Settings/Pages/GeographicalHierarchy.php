@@ -43,8 +43,9 @@ class GeographicalHierarchy extends Page
     public string $labelName = '';
     public string $labelType = 'Self';   // Self (shown as "Administrator") | System
 
-    // Step 3 - geographical name (many per head, no parent selection)
+    // Step 3 - geographical name (many per head, each under a parent)
     public ?int $nameLabel = null;
+    public ?int $nameParent = null;      // parent name, needed below the top level
     public string $nameText = '';        // Administrator heads: typed name
     public ?string $nameSource = null;   // System heads: master chosen here (country | state | district | pincode)
     public array $nameSourceUins = [];   // System heads: rows picked (multiselect) from that master
@@ -54,10 +55,11 @@ class GeographicalHierarchy extends Page
     public string $nameSearch = '';
     public int $perPage = 10;
 
-    // Inline edit (only the name is editable): which row is being edited
+    // Inline edit (name, plus parent for geographical names): which row is being edited
     public ?string $editKind = null;     // hier | label | name
     public ?int $editUin = null;
     public string $editName = '';
+    public ?int $editParent = null;      // kind = name only
 
     public function mount(): void
     {
@@ -83,6 +85,7 @@ class GeographicalHierarchy extends Page
             'labelName',
             'labelType',
             'nameLabel',
+            'nameParent',
             'nameText',
             'nameSource',
             'nameSourceUins',
@@ -92,6 +95,7 @@ class GeographicalHierarchy extends Page
             'editKind',
             'editUin',
             'editName',
+            'editParent',
         ]);
 
         $this->resetPage();
@@ -123,6 +127,7 @@ class GeographicalHierarchy extends Page
 
     public function updatedNameLabel(): void
     {
+        $this->nameParent     = null;
         $this->nameText       = '';
         $this->nameSource     = null;
         $this->nameSourceUins = [];
@@ -180,11 +185,14 @@ class GeographicalHierarchy extends Page
         $this->editKind = $kind;
         $this->editUin  = $uin;
         $this->editName = (string) $current;
+        $this->editParent = $kind === 'name'
+            ? ((int) $svc->findName($orga, $uin)?->Parn_Genm_UIN ?: null)
+            : null;
     }
 
     public function cancelEdit(): void
     {
-        $this->reset(['editKind', 'editUin', 'editName']);
+        $this->reset(['editKind', 'editUin', 'editName', 'editParent']);
     }
 
     public function saveEdit(): void
@@ -192,6 +200,14 @@ class GeographicalHierarchy extends Page
         $this->run(function () {
             $orga = (int) $this->orgaUin;
             $uin  = (int) $this->editUin;
+
+            // save a changed parent first, so the duplicate-name check runs under the new parent
+            if (
+                $this->editKind === 'name' && $this->editParent
+                && $this->editParent !== (int) $this->svc()->findName($orga, $uin)?->Parn_Genm_UIN
+            ) {
+                $this->svc()->setNameParent($orga, $uin, $this->editParent);
+            }
 
             match ($this->editKind) {
                 'hier'  => $this->svc()->renameHierarchy($orga, $uin, $this->editName),
@@ -279,10 +295,10 @@ class GeographicalHierarchy extends Page
 
             if ($label && $label->Gelb_Type === 'System') {
                 // many values from one system master, saved in one go
-                $this->svc()->createSystemNames($orga, $user, (int) $this->nameLabel, $this->nameSource, $this->nameSourceUins);
+                $this->svc()->createSystemNames($orga, $user, (int) $this->nameLabel, $this->nameSource, $this->nameSourceUins, (int) $this->nameParent);
                 $this->nameSourceUins = [];   // keep head + master so another batch can be added
             } else {
-                $this->svc()->createName($orga, $user, (int) $this->nameLabel, $this->nameText);
+                $this->svc()->createName($orga, $user, (int) $this->nameLabel, $this->nameText, (int) $this->nameParent);
                 $this->nameText = '';
             }
         }, 'Geographical name(s) added');
@@ -339,7 +355,14 @@ class GeographicalHierarchy extends Page
             }
         }
 
+        // head of the row being edited, to list its possible parents
+        $editLabel = $this->editKind === 'name'
+            ? (int) $svc->findName($orga, (int) $this->editUin)?->Gelb_UIN
+            : 0;
+
         return [
+            'parentOptions'     => $selectedLabel ? $svc->parentNameOptions($orga, (int) $this->nameLabel) : [],
+            'editParentOptions' => $editLabel ? $svc->parentNameOptions($orga, $editLabel) : [],
             'heads'          => $heads,
             'headCount'      => $heads->where('Gehy_Syst', 0)->count(),
             // Primary is always listed (many children allowed);
@@ -360,7 +383,7 @@ class GeographicalHierarchy extends Page
             'names'          => $names,                    // paginator (search + pages)
             'nameCount'      => $svc->nameCount($orga),    // tab badge = all names
             'tree'           => array_merge([$primary], $treePageRows),
-            'treeTotal'      => $treeTotal,                // names in the preview (without Primary)
+            'treeTotal'      => $treeTotal,                // preview rows (hierarchies + names, without Primary)
             'treePage'       => $this->previewPage,
             'treeLast'       => $treeLast,
             'treeFrom'       => $treeTotal ? (($this->previewPage - 1) * self::PREVIEW_PER_PAGE) + 1 : 0,

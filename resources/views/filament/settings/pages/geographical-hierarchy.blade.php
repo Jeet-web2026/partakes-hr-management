@@ -328,6 +328,19 @@
                                 </select>
                             </div>
 
+                            {{-- Below the top level every name sits under a parent name --}}
+                            @if ($parentOptions)
+                            <div wire:key="name-parent-{{ $nameLabel }}">
+                                <label for="nameParent" class="{{ $label }}">Under (parent name)</label>
+                                <select id="nameParent" wire:model="nameParent" class="{{ $input }}">
+                                    <option value="">Select parent…</option>
+                                    @foreach ($parentOptions as $uin => $text)
+                                    <option wire:key="parent-opt-{{ $uin }}" value="{{ $uin }}">{{ $text }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            @endif
+
                             @if ($selectedLabel)
                             @if ($selectedLabel->Gelb_Type === 'System')
                             {{-- System head => choose the system master, then tick one or many values from it --}}
@@ -424,6 +437,15 @@
                                     @if ($isEditing)
                                     <input type="text" wire:model="editName" wire:keydown.enter="saveEdit" wire:keydown.escape="cancelEdit"
                                         maxlength="150" x-init="$nextTick(() => $el.focus())" class="{{ $input }}">
+                                    @if ($editParentOptions)
+                                    <select wire:key="edit-parent-{{ $editUin }}" wire:model="editParent"
+                                        aria-label="Parent name" class="{{ $input }} mt-2">
+                                        <option value="">Select parent…</option>
+                                        @foreach ($editParentOptions as $uin => $text)
+                                        <option wire:key="edit-parent-opt-{{ $uin }}" value="{{ $uin }}">{{ $text }}</option>
+                                        @endforeach
+                                    </select>
+                                    @endif
                                     @else
                                     {{ $n->Genm_Name }}
                                     @endif
@@ -571,13 +593,23 @@
                         @if ($n['depth'] > 0)
                         <span class="text-muted-foreground" aria-hidden="true">└</span>
                         @endif
-                        <span class="font-medium">{{ $n['name'] }}</span>
+
+                        @if ($n['type'] === 'head')
+                        <span class="font-semibold">{{ $n['name'] }}</span>
+                        @if ($n['label'])
                         <span class="{{ $pillGray }}">{{ $n['label'] }}</span>
+                        @endif
+                        @else
+                        <span class="font-medium text-[#3c83f6]">
+                            {{ $n['name'] }}
+                            @if ($n['parent']) &lt; {{ $n['parent'] }} @endif
+                        </span>
+                        @endif
                     </div>
                     @endforeach
 
                     @if ($treeTotal === 0)
-                    <p class="pt-3 text-sm text-muted-foreground">Names you add will appear under Primary as a tree.</p>
+                    <p class="pt-3 text-sm text-muted-foreground">Hierarchies and names you add will appear under Primary as a tree.</p>
                     @endif
 
                     @if ($treeLast > 1)

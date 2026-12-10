@@ -318,7 +318,7 @@ class GeographicalHierarchyService
         DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $uin)->delete();
     }
 
-    // ---------- Step 3: geographical name (many per head, no parent selection) ----------
+    // ---------- Step 3: geographical name (many per head, each under a parent) ----------
 
     /** Total names (tab badge) */
     public function nameCount(int $orga): int
@@ -377,7 +377,7 @@ class GeographicalHierarchyService
     }
 
     /** Administrator head: one typed name */
-    public function createName(int $orga, int $user, int $labelUin, string $name): void
+    public function createName(int $orga, int $user, int $labelUin, string $name, int $parent = 0): void
     {
         $label = DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $labelUin)->first();
 
@@ -394,8 +394,10 @@ class GeographicalHierarchyService
             throw new DomainException('Enter a geographical name (max 150 characters).');
         }
 
+        $parent = $this->resolveParent($orga, $labelUin, $parent);
+
         $dup = DB::table(self::NAME)->where('Orga_UIN', $orga)->where('Gelb_UIN', $labelUin)
-            ->where('Parn_Genm_UIN', 0)->whereRaw('LOWER(Genm_Name) = ?', [mb_strtolower($name)])->exists();
+            ->where('Parn_Genm_UIN', $parent)->whereRaw('LOWER(Genm_Name) = ?', [mb_strtolower($name)])->exists();
 
         if ($dup) {
             throw new DomainException('This name already exists under this head.');
@@ -404,7 +406,7 @@ class GeographicalHierarchyService
         DB::table(self::NAME)->insert([
             'Orga_UIN' => $orga,
             'Gelb_UIN' => $labelUin,
-            'Parn_Genm_UIN' => 0,
+            'Parn_Genm_UIN' => $parent,
             'Genm_Name' => $name,
             'Genm_Srce' => null,
             'Genm_Srce_UIN' => null,
@@ -418,7 +420,7 @@ class GeographicalHierarchyService
      * @param  array<int,int|string>  $sourceUins
      * @return int number of rows added
      */
-    public function createSystemNames(int $orga, int $user, int $labelUin, ?string $sourceKey, array $sourceUins): int
+    public function createSystemNames(int $orga, int $user, int $labelUin, ?string $sourceKey, array $sourceUins, int $parent = 0): int
     {
         $label = DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $labelUin)->first();
 
@@ -428,6 +430,8 @@ class GeographicalHierarchyService
         if ($label->Gelb_Type !== 'System') {
             throw new DomainException('This is an administrator head. Type the name instead.');
         }
+
+        $parent = $this->resolveParent($orga, $labelUin, $parent);
         if (! $sourceKey || ! array_key_exists($sourceKey, $this->systemSources())) {
             throw new DomainException('Select a system master.');
         }
@@ -463,7 +467,7 @@ class GeographicalHierarchyService
             $rows[] = [
                 'Orga_UIN' => $orga,
                 'Gelb_UIN' => $labelUin,
-                'Parn_Genm_UIN' => 0,
+                'Parn_Genm_UIN' => $parent,
                 'Genm_Name' => $name,
                 'Genm_Srce' => $sourceKey,        // which master the value came from
                 'Genm_Srce_UIN' => (int) $uin,    // row picked from that master
@@ -521,27 +525,120 @@ class GeographicalHierarchyService
         DB::table(self::NAME)->where('Orga_UIN', $orga)->where('Genm_UIN', $uin)->delete();
     }
 
-    // ---------- Live preview: Primary -> names tree ----------
+    // ---------- Live preview: hierarchy -> its names -> child hierarchy ----------
 
+    /**
+     * Rows in display order. 'type' is head (hierarchy + its head) or value (name + parent name).
+     *
+     * @return array<int,array{type:string,depth:int,name:string,label:?string,parent:?string}>
+     */
     public function tree(int $orga): array
     {
-        $rows = DB::table(self::NAME . ' as n')
-            ->join(self::LABL . ' as l', 'l.Gelb_UIN', '=', 'n.Gelb_UIN')
-            ->where('n.Orga_UIN', $orga)
-            ->orderBy('n.Genm_Name')
-            ->get(['n.Genm_UIN', 'n.Parn_Genm_UIN', 'n.Genm_Name', 'l.Gelb_Name']);
+        $labels = $this->labels($orga)->keyBy(fn($l) => (int) $l->Gehy_UIN);
 
-        $byParent = $rows->groupBy(fn($r) => (int) $r->Parn_Genm_UIN);
-        $out      = [['name' => 'Primary', 'label' => 'System', 'depth' => 0]];
+        $names = DB::table(self::NAME)->where('Orga_UIN', $orga)->orderBy('Genm_Name')
+            ->get(['Genm_UIN', 'Gelb_UIN', 'Parn_Genm_UIN', 'Genm_Name']);
 
-        $walk = function (int $parent, int $depth) use (&$walk, $byParent, &$out) {
-            foreach ($byParent->get($parent, []) as $r) {
-                $out[] = ['name' => $r->Genm_Name, 'label' => $r->Gelb_Name, 'depth' => $depth];
-                $walk((int) $r->Genm_UIN, $depth + 1);
+        $nameById = $names->pluck('Genm_Name', 'Genm_UIN');
+        $byLabel  = $names->groupBy(fn($r) => (int) $r->Gelb_UIN);
+        $out      = [];
+
+        foreach ($this->hierarchies($orga) as $h) {   // already in tree order with depth
+            $label = $labels->get((int) $h->Gehy_UIN);
+
+            $out[] = [
+                'type'   => 'head',
+                'depth'  => $h->depth,
+                'name'   => $h->Gehy_Name,
+                'label'  => $h->Gehy_Syst ? 'System' : $label?->Gelb_Name,
+                'parent' => null,
+            ];
+
+            if (! $label) {
+                continue;
             }
-        };
-        $walk(0, 1);
+
+            foreach ($byLabel->get((int) $label->Gelb_UIN, []) as $n) {
+                $out[] = [
+                    'type'   => 'value',
+                    'depth'  => $h->depth + 1,
+                    'name'   => $n->Genm_Name,
+                    'label'  => null,
+                    'parent' => $nameById->get($n->Parn_Genm_UIN),
+                ];
+            }
+        }
 
         return $out;
+    }
+
+    // ---------- Parent of a name ----------
+
+    /** All hierarchies above this one (Primary excluded) */
+    private function ancestorUins(int $orga, int $hier): array
+    {
+        $parentOf = DB::table(self::HIER)->where('Orga_UIN', $orga)->pluck('Parn_Gehy_UIN', 'Gehy_UIN');
+
+        $out = [];
+        $current = (int) ($parentOf[$hier] ?? 0);
+
+        while ($current && $current !== self::PRIMARY_UIN && ! in_array($current, $out, true)) {
+            $out[] = $current;
+            $current = (int) ($parentOf[$current] ?? 0);
+        }
+
+        return $out;
+    }
+
+    /** @return array<int,string> names a value under this head can sit under */
+    public function parentNameOptions(int $orga, int $labelUin): array
+    {
+        $hier = (int) DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $labelUin)->value('Gehy_UIN');
+        $ancestors = $this->ancestorUins($orga, $hier);
+
+        if (! $ancestors) {
+            return [];
+        }
+
+        return DB::table(self::NAME . ' as n')
+            ->join(self::LABL . ' as l', 'l.Gelb_UIN', '=', 'n.Gelb_UIN')
+            ->where('n.Orga_UIN', $orga)
+            ->whereIn('l.Gehy_UIN', $ancestors)
+            ->orderBy('l.Gehy_UIN')
+            ->orderBy('n.Genm_Name')
+            ->get(['n.Genm_UIN', 'n.Genm_Name', 'l.Gelb_Name'])
+            ->mapWithKeys(fn($r) => [(int) $r->Genm_UIN => "{$r->Genm_Name} ({$r->Gelb_Name})"])
+            ->all();
+    }
+
+    /** Top level saves 0; every lower level must pick a valid parent */
+    private function resolveParent(int $orga, int $labelUin, int $parent): int
+    {
+        $hier = (int) DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $labelUin)->value('Gehy_UIN');
+
+        if (! $this->ancestorUins($orga, $hier)) {
+            return 0;
+        }
+
+        if (! array_key_exists($parent, $this->parentNameOptions($orga, $labelUin))) {
+            throw new DomainException('Select the parent name. If the list is empty, add names in the level above first.');
+        }
+
+        return $parent;
+    }
+
+    /** Fix names that were saved earlier without a parent */
+    public function setNameParent(int $orga, int $uin, int $parent): void
+    {
+        $row = $this->findName($orga, $uin);
+
+        if (! $row) {
+            throw new DomainException('Geographical name not found.');
+        }
+
+        $parent = $this->resolveParent($orga, (int) $row->Gelb_UIN, $parent);
+
+        DB::table(self::NAME)->where('Orga_UIN', $orga)->where('Genm_UIN', $uin)
+            ->update(['Parn_Genm_UIN' => $parent]);
     }
 }
