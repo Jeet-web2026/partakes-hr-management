@@ -220,7 +220,7 @@
                 </div>
 
                 {{-- Add this page's UIN, then uncomment --}}
-                {{-- <x-feedback-button page="YOUR_PAGE_UIN" /> --}}
+               <x-feedback-button page="10000021" />
             </div>
         </div>
 

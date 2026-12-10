@@ -71,20 +71,23 @@
             </div>
 
             {{-- Columns --}}
-            <div class="relative" x-data="{ open: false }" @click.outside="open = false">
-                <button type="button" @click="open = !open" class="{{ $btn }}" title="Show columns">
-                    <i class="bi bi-window-plus"></i>
-                </button>
+            <div class="flex items-center gap-2">
+                <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+                    <button type="button" @click="open = !open" class="{{ $btn }}" title="Show columns">
+                        <i class="bi bi-window-plus"></i>
+                    </button>
 
-                <div x-show="open" x-cloak class="pt-panel absolute right-0 z-50 mt-2 max-h-96 w-60 overflow-y-auto p-1 shadow-xl">
-                    <div class="pt-title mb-1 px-2 py-2 text-xs font-semibold">Show columns</div>
-                    @foreach ($columns as $key => $label)
-                    <label class="pt-option flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm">
-                        <input type="checkbox" value="{{ $key }}" x-model="cols" style="accent-color: #3c83f6">
-                        {{ $label }}
-                    </label>
-                    @endforeach
+                    <div x-show="open" x-cloak class="pt-panel absolute right-0 z-50 mt-2 max-h-96 w-60 overflow-y-auto p-1 shadow-xl">
+                        <div class="pt-title mb-1 px-2 py-2 text-xs font-semibold">Show columns</div>
+                        @foreach ($columns as $key => $label)
+                        <label class="pt-option flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm">
+                            <input type="checkbox" value="{{ $key }}" x-model="cols" style="accent-color: #3c83f6">
+                            {{ $label }}
+                        </label>
+                        @endforeach
+                    </div>
                 </div>
+                <x-feedback-button page="10000022" />
             </div>
         </div>
 

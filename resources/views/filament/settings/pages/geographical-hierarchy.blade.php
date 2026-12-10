@@ -31,16 +31,19 @@
         <x-globalresponse />
 
         {{-- ============ STEP NAVIGATION ============ --}}
-        <div class="mb-4 flex flex-wrap items-center gap-1 border-b border-white/10">
-            @foreach ($tabs as $key => [$text, $count])
-            <button type="button" wire:click="$set('tab', '{{ $key }}')"
-                @class([ '-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition' , 'border-[#3c83f6] text-[#3c83f6]'=> $tab === $key,
-                'border-transparent text-muted-foreground hover:text-white' => $tab !== $key,
-                ])>
-                {{ $text }}
-                <span class="rounded-full bg-white/10 px-2 py-0.5 text-xs">{{ $count }}</span>
-            </button>
-            @endforeach
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-1 border-b border-white/10">
+            <div>
+                @foreach ($tabs as $key => [$text, $count])
+                <button type="button" wire:click="$set('tab', '{{ $key }}')"
+                    @class([ '-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition' , 'border-[#3c83f6] text-[#3c83f6]'=> $tab === $key,
+                    'border-transparent text-muted-foreground hover:text-white' => $tab !== $key,
+                    ])>
+                    {{ $text }}
+                    <span class="rounded-full bg-white/10 px-2 py-0.5 text-xs">{{ $count }}</span>
+                </button>
+                @endforeach
+            </div>
+            <x-feedback-button page="10000019" />
         </div>
 
         <div class="grid items-start gap-6 lg:grid-cols-3">

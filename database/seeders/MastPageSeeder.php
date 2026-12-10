@@ -57,6 +57,10 @@ class MastPageSeeder extends Seeder
             [10000016, 'Interview Questions',  'Manage interview questions',       0, 0, 0, $pageNew],
             [10000017, 'Candidate Flags',      'Manage candidate flags',           0, 0, 0, $pageNew],
             [10000018, 'Office Types',         'Manage office types',              0, 0, 0, $pageNew],
+            [10000019, 'Geographical Hierarchy', 'Manage geographical hierarchy', 0, 0, 0, $pageNew],
+            [10000020, 'KYE',         'Manage KYE',              0, 0, 0, $pageNew],
+            [10000021, 'Employee Posting',         'Manage employee posting',              0, 0, 0, $pageNew],
+            [10000022, 'Joining Queries',         'Manage joining queries',              0, 0, 0, $pageNew],
         ];
 
         $rows = array_map(function (array $p) {
