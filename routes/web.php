@@ -90,17 +90,9 @@ Route::controller(JobApplicationManagementController::class)->group(function () 
         ->name('employee-profile.form');
 });
 
-Route::get('/feedback/enter', function (Request $request) {
-    $request->session()->regenerate();
-
-    Session::put('partaker_user_uin', (string) $request->query('uin'));
-    Session::put('selected_orga_uin', (string) $request->query('org'));
-
-    return redirect('/feedback?' . http_build_query(array_filter([
-        'embed'  => 1,
-        'pageId' => $request->query('pageId'),
-    ])));
-})->middleware('signed')->name('feedback.enter');
+Route::get('/feedback/redirect', [FeedbackController::class, 'redirectUri'])
+    ->middleware('signed')
+    ->name('feedback.enter');
 
 Route::fallback(function () {
     return redirect()->route('home');
