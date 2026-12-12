@@ -42,5 +42,6 @@ return [
         'feedback_secret' => env('FEEDBACK_SHARED_SECRET'),
         'feedback_allowed_parents' => array_filter(explode(',', env('FEEDBACK_ALLOWED_PARENTS', ''))),
     ],
+    'stage_for_documentupdate' => 'Joining & Onboarding',
 
 ];

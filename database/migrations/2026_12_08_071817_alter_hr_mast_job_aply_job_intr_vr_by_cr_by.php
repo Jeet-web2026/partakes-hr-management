@@ -16,7 +16,6 @@ return new class extends Migration
         Schema::table('HR_Mast_Job_Aply', function (Blueprint $table) {
             $table->unsignedBigInteger('Job_Intr')->nullable()->change();
             $table->bigInteger('Vr_By')->nullable()->change();
-            $table->bigInteger('CrBy')->nullable()->change();
         });
     }
 
@@ -25,8 +24,7 @@ return new class extends Migration
         Schema::table('HR_Mast_Job_Aply', function (Blueprint $table) {
             // Fails if any row still has Job_Intr = NULL
             $table->unsignedBigInteger('Job_Intr')->nullable(false)->change();
-            $table->string('Vr_By')->nullable()->change();       // set back to the original type
-            $table->dateTime('CrBy')->nullable()->change();
+            $table->string('Vr_By')->nullable()->change();
         });
     }
 };

@@ -443,11 +443,7 @@ $(document).ready(function () {
                 class="${itemClass} w-full text-left">
                 <i class="ri-user-add-line"></i>
                 Add Employee Profile
-            </button>
-            <a href="${esc(r.verifyEmployeeProfileUrl)}" rel="noopener" class="${itemClass}">
-                <i class="ri-shield-check-line"></i>
-                Verify Employee Profile
-            </a>`;
+            </button>`;
     }
 
     function mobileCard(r) {

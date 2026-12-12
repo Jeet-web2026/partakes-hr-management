@@ -27,7 +27,7 @@ class MastIntvStepService
     ];
 
     /** Offer Accepted shows all 7 steps; the LAST three are these fixed ones (fixed names, always active, not editable). */
-    public const OFFER_ACCEPTED_STAGE = 'Offer Accepted';
+    public const OFFER_ACCEPTED_STAGE = 'Joining & Onboarding';
 
     public const OFFER_ACCEPTED_STEPS = [
         'Offer letter issued/ acceptance',
@@ -103,9 +103,10 @@ class MastIntvStepService
     public function createDefaultSteps(string $orgaUin, string $userId): void
     {
         $allStages = $this->stageInterface->getActive($orgaUin);
+        $stages = $allStages->where('Stage_Name', 'Manpower Requisition')->values();
 
-        DB::transaction(function () use ($orgaUin, $userId, $allStages) {
-            foreach ($allStages as $index => $stage) {
+        DB::transaction(function () use ($orgaUin, $userId, $stages) {
+            foreach ($stages as $index => $stage) {
                 $number = $index + 1;
 
                 if ($this->steps->findByOrganisationAndNumber($orgaUin, $number)) {

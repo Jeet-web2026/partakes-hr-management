@@ -51,8 +51,11 @@ return new class extends Migration
             $table->unsignedBigInteger('Intv_Step_UIN')->nullable();
 
             // Timestamps (custom column names)
-            $table->timestamp('CrBy')->nullable();
-            $table->timestamp('UpBy')->nullable();
+            $table->bigInteger('CrBy')->nullable();
+            $table->bigInteger('UpBy')->nullable();
+
+            $table->dateTime('CrOn')->nullable();
+            $table->dateTime('UpOn')->nullable();
         });
     }
 

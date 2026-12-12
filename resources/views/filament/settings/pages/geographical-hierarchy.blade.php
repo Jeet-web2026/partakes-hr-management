@@ -322,7 +322,6 @@
                                     @foreach ($labels as $l)
                                     <option value="{{ $l->Gelb_UIN }}">
                                         {{ $l->Gelb_Name }} · {{ $l->Gehy_Name }}
-                                        ({{ $l->Gelb_Type === 'System' ? 'System' : 'Administrator' }})
                                     </option>
                                     @endforeach
                                 </select>

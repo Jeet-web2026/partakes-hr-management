@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Filament\Candidatemanagement\Pages\CandidateManagement;
 use App\Filament\Dashboard;
+use App\Jobs\CreateDefaultHrFlagsJob;
+use App\Jobs\CreateDefaultInterviewStepsJob;
 use App\Jobs\SeedDefaultInterviewStepsJob;
 use App\Models\OrganisationDetails;
 use App\Models\UserOrgaRela;
@@ -14,6 +16,7 @@ use App\Services\Common\TinyUrlService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Session;
 
@@ -88,9 +91,13 @@ class HomeController extends Controller
 
         Session::put('selected_orga_uin', $request->input('Orga_UIN'));
 
-        SeedDefaultInterviewStepsJob::dispatch($request->input('Orga_UIN'), $userUin);
-        $this->intvStepService->ensureDefaultStepsQueued($request->input('Orga_UIN'), $userUin);
-        $this->hrFlagService->ensureDefaultFlagsQueued($request->input('Orga_UIN'), $userUin);
+        $orgaUin = $request->input('Orga_UIN');
+
+        Bus::chain([
+            new SeedDefaultInterviewStepsJob($orgaUin, $userUin),
+            new CreateDefaultInterviewStepsJob($orgaUin, $userUin),
+            new CreateDefaultHrFlagsJob($orgaUin, $userUin),
+        ])->dispatch();
 
         return redirect()->to(Dashboard::getUrl());
     }

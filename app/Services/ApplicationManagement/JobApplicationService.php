@@ -221,7 +221,7 @@ class JobApplicationService
 
     private function isEmployeeDocumentUpdate(HrMastJobAply $application): bool
     {
-        return $this->sameName($application->stage?->Stage_Name, 'Offer Accepted')
+        return $this->sameName($application->stage?->Stage_Name, config('services.stage_for_documentupdate'))
             && $this->sameName($this->stepName($application->step), 'Employee document update');
     }
 

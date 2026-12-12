@@ -13,8 +13,8 @@ class HrMastJobAply extends Model
     protected $table = 'HR_Mast_Job_Aply';
     protected $primaryKey = 'Aply_UIN';
 
-    const CREATED_AT = 'CrBy';
-    const UPDATED_AT = 'UpBy';
+    const CREATED_AT = 'CrOn';
+    const UPDATED_AT = 'UpOn';
 
     protected $fillable = [
         'FaNm',
@@ -52,6 +52,10 @@ class HrMastJobAply extends Model
         'Vr_Type',
         'Enga_UIN',
         'Pyrl_Aply',
+        'CrBy',
+        'UpBy',
+        'CrOn',
+        'UpOn'
     ];
 
     protected $casts = [

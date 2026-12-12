@@ -49,7 +49,7 @@ class JobApplicationManagementController extends Controller
         );
 
         return redirect()
-            ->route('job-application.success', [$application->CrBy->format('M j, Y \a\t g:i A')])
+            ->route('job-application.success', [$application->CrOn->format('M j, Y \a\t g:i A')])
             ->with('success', 'Application submitted successfully!');
     }
 
