@@ -586,6 +586,8 @@
                     <h3 class="text-base font-semibold">Hierarchy preview</h3>
                     <p class="mb-3 mt-1 text-sm text-muted-foreground">Updates as you build</p>
 
+                    @php $currentLabel = null; @endphp
+
                     @foreach ($tree as $n)
                     <div wire:key="tree-{{ $treePage }}-{{ $loop->index }}"
                         class="flex items-center gap-2 py-1 text-sm"
@@ -595,15 +597,16 @@
                         @endif
 
                         @if ($n['type'] === 'head')
+                        @php $currentLabel = $n['label'] ?? null; @endphp
                         <span class="font-semibold">{{ $n['name'] }}</span>
-                        @if ($n['label'])
-                        <span class="{{ $pillGray }}">{{ $n['label'] }}</span>
-                        @endif
                         @else
                         <span class="font-medium text-[#3c83f6]">
                             {{ $n['name'] }}
                             @if ($n['parent']) &lt; {{ $n['parent'] }} @endif
                         </span>
+                        @if ($currentLabel)
+                        <span class="text-xs text-muted-foreground">({{ $currentLabel }})</span>
+                        @endif
                         @endif
                     </div>
                     @endforeach
