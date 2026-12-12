@@ -3,6 +3,7 @@
 namespace App\Filament;
 
 use App\Filament\Candidatemanagement\Pages\Common\HasCompanyHeader;
+use App\Http\Middleware\AllowFeedbackEmbed;
 use App\Models\CountryMaster;
 use App\Models\MasterVerticalPageName;
 use Filament\Pages\Page;
@@ -23,6 +24,10 @@ class Feedback extends Page
 
     public ?string $userUin = null;
     public ?string $orgaUin = null;
+
+    protected static string|array $routeMiddleware = [
+        AllowFeedbackEmbed::class,
+    ];
 
     public $pages = null;
     public $countryDetails = null;

@@ -6,7 +6,9 @@ use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\JobApplicationManagementController;
 use App\Http\Controllers\Optimization\OptimizationController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Session;
 
 Route::controller(HomeController::class)->group(function () {
     Route::get('/', 'index')->name('home');
@@ -87,6 +89,18 @@ Route::controller(JobApplicationManagementController::class)->group(function () 
         ->middleware('signed', 'partaker.session')
         ->name('employee-profile.form');
 });
+
+Route::get('/feedback/enter', function (Request $request) {
+    $request->session()->regenerate();
+
+    Session::put('partaker_user_uin', (string) $request->query('uin'));
+    Session::put('selected_orga_uin', (string) $request->query('org'));
+
+    return redirect('/feedback?' . http_build_query(array_filter([
+        'embed'  => 1,
+        'pageId' => $request->query('pageId'),
+    ])));
+})->middleware('signed')->name('feedback.enter');
 
 Route::fallback(function () {
     return redirect()->route('home');

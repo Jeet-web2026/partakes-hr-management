@@ -7,9 +7,9 @@ use Filament\Pages\Page;
 
 class Kye extends Page
 {
-    protected static ?string $title = 'KYE';
-    protected static ?string $navigationLabel = 'KYE';
-    protected static ?string $slug = 'kye';
+    protected static ?string $title = 'Know Your Employee';
+    protected static ?string $navigationLabel = 'Know Your Employee';
+    protected static ?string $slug = 'know-your-employee';
     protected static ?int $navigationSort = 3;
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-magnifying-glass';
 

@@ -25,8 +25,8 @@
         <a href="{{ route('contact-app.redirection', ['pageName' => 'settings']) }}"
             class="flex flex-col items-center gap-2 justify-center rounded-xl border border-white/10 p-6 text-center transition hover:border-primary hover:bg-white/5">
             <i class="ri-contacts-book-line text-5xl text-primary"></i>
-            <span class="font-semibold text-xl">KYE Settings</span>
-            <span class="text-xs text-muted-foreground">KYE application configuration</span>
+            <span class="font-semibold text-xl">Know Your Employee Settings</span>
+            <span class="text-xs text-muted-foreground">Know Your Employee application configuration</span>
         </a>
     </div>
 </dialog>
