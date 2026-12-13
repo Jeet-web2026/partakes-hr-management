@@ -34,7 +34,7 @@ class GeographicalHierarchy extends Page
 
     public string $tab = 'hierarchy';   // hierarchy | label (shown as "Geographical Head") | name
 
-    // Step 1 - geographical hierarchy (Primary can have many children, every other hierarchy only one)
+    // Step 1 - geographical hierarchy
     public ?int $hierParent = null;     // selected "Under" value, Primary by default
     public string $hierName = '';
 
@@ -45,21 +45,21 @@ class GeographicalHierarchy extends Page
 
     // Step 3 - geographical name (many per head, each under a parent)
     public ?int $nameLabel = null;
-    public ?int $nameParent = null;      // parent name, needed below the top level
-    public string $nameText = '';        // Administrator heads: typed name
-    public ?string $nameSource = null;   // System heads: master chosen here (country | state | district | pincode)
-    public array $nameSourceUins = [];   // System heads: rows picked (multiselect) from that master
-    public string $sourceSearch = '';    // System heads: search box inside the multiselect
+    public ?int $nameParent = null;
+    public string $nameText = '';
+    public ?string $nameSource = null;
+    public array $nameSourceUins = [];
+    public string $sourceSearch = '';
 
     // Names table: search + pagination
     public string $nameSearch = '';
     public int $perPage = 10;
 
-    // Inline edit (name, plus parent for geographical names): which row is being edited
+    // Inline edit: which row is being edited
     public ?string $editKind = null;     // hier | label | name
     public ?int $editUin = null;
     public string $editName = '';
-    public ?int $editParent = null;      // kind = name only
+    public ?int $editParent = null;      // kind = name (parent name) or hier (parent hierarchy)
 
     public function mount(): void
     {
@@ -136,7 +136,7 @@ class GeographicalHierarchy extends Page
 
     public function updatedNameSource(): void
     {
-        $this->nameSourceUins = [];   // new master => pick the values again
+        $this->nameSourceUins = [];
         $this->sourceSearch   = '';
     }
 
@@ -162,7 +162,7 @@ class GeographicalHierarchy extends Page
         $this->previewPage++;   // clamped to the last page in getViewData()
     }
 
-    // ---- Inline edit (name only)
+    // ---- Inline edit
 
     public function startEdit(string $kind, int $uin): void
     {
@@ -185,9 +185,12 @@ class GeographicalHierarchy extends Page
         $this->editKind = $kind;
         $this->editUin  = $uin;
         $this->editName = (string) $current;
-        $this->editParent = $kind === 'name'
-            ? ((int) $svc->findName($orga, $uin)?->Parn_Genm_UIN ?: null)
-            : null;
+        $this->editParent = match ($kind) {
+            'name'  => ((int) $svc->findName($orga, $uin)?->Parn_Genm_UIN ?: null),
+            'hier'  => ((int) $svc->hierarchies($orga)
+                ->first(fn($r) => (int) $r->Gehy_UIN === $uin)?->Parn_Gehy_UIN ?: null),
+            default => null,
+        };
     }
 
     public function cancelEdit(): void
@@ -209,6 +212,15 @@ class GeographicalHierarchy extends Page
                 $this->svc()->setNameParent($orga, $uin, $this->editParent);
             }
 
+            // geographical hierarchy: move it under another parent
+            if (
+                $this->editKind === 'hier' && $this->editParent
+                && $this->editParent !== (int) $this->svc()->hierarchies($orga)
+                    ->first(fn($r) => (int) $r->Gehy_UIN === $uin)?->Parn_Gehy_UIN
+            ) {
+                $this->svc()->setHierarchyParent($orga, $uin, $this->editParent);
+            }
+
             match ($this->editKind) {
                 'hier'  => $this->svc()->renameHierarchy($orga, $uin, $this->editName),
                 'label' => $this->svc()->renameLabel($orga, $uin, $this->editName),
@@ -217,7 +229,7 @@ class GeographicalHierarchy extends Page
             };
 
             $this->cancelEdit();   // only close the edit box when the save worked
-        }, 'Name updated');
+        }, 'Updated');
     }
 
     // ---- Step 1
@@ -252,7 +264,7 @@ class GeographicalHierarchy extends Page
             );
             $this->labelHier = null;
             $this->labelName = '';
-            $this->labelType = 'Self';   // next head starts as Administrator
+            $this->labelType = 'Self';
         }, 'Geographical head created');
     }
 
@@ -294,7 +306,6 @@ class GeographicalHierarchy extends Page
             $label = $this->svc()->labels($orga)->firstWhere('Gelb_UIN', $this->nameLabel);
 
             if ($label && $label->Gelb_Type === 'System') {
-                // many values from one system master, saved in one go
                 $this->svc()->createSystemNames($orga, $user, (int) $this->nameLabel, $this->nameSource, $this->nameSourceUins, (int) $this->nameParent);
                 $this->nameSourceUins = [];   // keep head + master so another batch can be added
             } else {
@@ -316,6 +327,10 @@ class GeographicalHierarchy extends Page
     {
         $svc  = $this->svc();
         $orga = (int) $this->orgaUin;
+
+        // Primary is the single system row (id 10001); this only checks that it exists
+        $svc->ensurePrimary($orga, (int) $this->userUin);
+
         $tree      = $svc->tree($orga);
         $primary   = array_shift($tree);
         $treeTotal = count($tree);
@@ -324,9 +339,6 @@ class GeographicalHierarchy extends Page
         $treePageRows = array_slice($tree, ($this->previewPage - 1) * self::PREVIEW_PER_PAGE, self::PREVIEW_PER_PAGE);
 
         $parentPath = [];
-
-        // Primary is the single system row (id 10001); this only checks that it exists
-        $svc->ensurePrimary($orga, (int) $this->userUin);
 
         $heads  = $svc->hierarchies($orga);
         $labels = $svc->labels($orga);
@@ -360,30 +372,50 @@ class GeographicalHierarchy extends Page
             ? (int) $svc->findName($orga, (int) $this->editUin)?->Gelb_UIN
             : 0;
 
+        // hierarchy being edited: every hierarchy except itself and its own descendants
+        // (moving it under one of its children would create a loop)
+        $editHierParentOptions = collect();
+
+        if ($this->editKind === 'hier') {
+            $blocked = [(int) $this->editUin => true];
+
+            do {
+                $added = false;
+                foreach ($heads as $h) {
+                    $id = (int) $h->Gehy_UIN;
+                    if (! isset($blocked[$id]) && isset($blocked[(int) $h->Parn_Gehy_UIN])) {
+                        $blocked[$id] = true;
+                        $added = true;
+                    }
+                }
+            } while ($added);
+
+            $editHierParentOptions = $heads
+                ->reject(fn($h) => isset($blocked[(int) $h->Gehy_UIN]))
+                ->values();
+        }
+
         return [
-            'parentOptions'     => $selectedLabel ? $svc->parentNameOptions($orga, (int) $this->nameLabel) : [],
-            'editParentOptions' => $editLabel ? $svc->parentNameOptions($orga, $editLabel) : [],
+            'parentOptions'         => $selectedLabel ? $svc->parentNameOptions($orga, (int) $this->nameLabel) : [],
+            'editParentOptions'     => $editLabel ? $svc->parentNameOptions($orga, $editLabel) : [],
+            'editHierParentOptions' => $editHierParentOptions,
             'heads'          => $heads,
             'headCount'      => $heads->where('Gehy_Syst', 0)->count(),
-            // Primary is always listed (many children allowed);
-            // every other hierarchy is listed only while it has no child (one to one)
             'parentChoices'  => $heads->values(),
             'availableHeads' => $heads->filter(fn($h) => ! $h->Gehy_Syst && ! in_array($h->Gehy_UIN, $labelledHeads)),
             'labels'         => $labels,
             'sources'        => $svc->systemSources(),
             'selectedLabel'  => $selectedLabel,
-            // values of the master chosen in Step 3 (System heads only), filtered by the search box
             'sourceOptions'  => $isSystemHead && $this->nameSource
                 ? $svc->sourceOptions($this->nameSource, $this->sourceSearch)
                 : [],
-            // the picked values, shown on the right side
             'pickedNames'    => $isSystemHead && $this->nameSource
                 ? $svc->sourceNames($this->nameSource, array_map('intval', $this->nameSourceUins))
                 : [],
-            'names'          => $names,                    // paginator (search + pages)
-            'nameCount'      => $svc->nameCount($orga),    // tab badge = all names
+            'names'          => $names,
+            'nameCount'      => $svc->nameCount($orga),
             'tree'           => array_merge([$primary], $treePageRows),
-            'treeTotal'      => $treeTotal,                // preview rows (hierarchies + names, without Primary)
+            'treeTotal'      => $treeTotal,
             'treePage'       => $this->previewPage,
             'treeLast'       => $treeLast,
             'treeFrom'       => $treeTotal ? (($this->previewPage - 1) * self::PREVIEW_PER_PAGE) + 1 : 0,

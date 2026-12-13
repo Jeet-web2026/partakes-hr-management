@@ -121,7 +121,19 @@
                                     @endif
                                     @endif
                                 </td>
-                                <td class="{{ $td }} text-muted-foreground">{{ $h->Parn_Name ?? '—' }}</td>
+
+                                <td class="{{ $td }} text-muted-foreground">
+                                    @if ($isEditing)
+                                    <select wire:model="editParent" wire:keydown.escape="cancelEdit" class="{{ $input }}">
+                                        @foreach ($editHierParentOptions as $o)
+                                        <option value="{{ $o->Gehy_UIN }}">{{ $o->Gehy_Name }}</option>
+                                        @endforeach
+                                    </select>
+                                    @else
+                                    {{ $h->Parn_Name ?? '—' }}
+                                    @endif
+                                </td>
+
                                 <td class="{{ $td }} hidden">
                                     @if ($h->Gehy_Syst)
                                     <span class="text-muted-foreground">—</span>
@@ -131,6 +143,7 @@
                                     <span class="text-xs text-muted-foreground">Not added</span>
                                     @endif
                                 </td>
+
                                 <td class="{{ $td }} text-right">
                                     @if ($isEditing)
                                     <button type="button" wire:click="saveEdit" aria-label="Save" title="Save" class="{{ $okBtn }}">

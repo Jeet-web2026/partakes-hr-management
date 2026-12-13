@@ -541,35 +541,101 @@ class GeographicalHierarchyService
 
         $nameById = $names->pluck('Genm_Name', 'Genm_UIN');
         $byLabel  = $names->groupBy(fn($r) => (int) $r->Gelb_UIN);
-        $out      = [];
 
-        foreach ($this->hierarchies($orga) as $h) {   // already in tree order with depth
-            $label = $labels->get((int) $h->Gehy_UIN);
+        $heads = $this->hierarchies($orga);
+        $known = $heads->pluck('Gehy_UIN')->map(fn($i) => (int) $i)->flip();
+
+        $childrenOf = $heads
+            ->sortBy('Gehy_UIN')
+            ->groupBy(fn($h) => (int) ($h->Parn_Gehy_UIN ?? 0));
+
+        $roots = $heads->filter(
+            fn($h) => ! $h->Parn_Gehy_UIN || ! $known->has((int) $h->Parn_Gehy_UIN)
+        )->sortBy('Gehy_UIN');
+
+        $out  = [];
+        $seen = [];
+
+        $walk = function ($h, int $depth) use (&$walk, &$out, &$seen, $childrenOf, $labels, $byLabel, $nameById) {
+            $uin = (int) $h->Gehy_UIN;
+
+            if (isset($seen[$uin])) {
+                return;
+            }
+            $seen[$uin] = true;
+
+            $label = $labels->get($uin);
 
             $out[] = [
                 'type'   => 'head',
-                'depth'  => $h->depth,
+                'depth'  => $depth,
                 'name'   => $h->Gehy_Name,
                 'label'  => $h->Gehy_Syst ? 'System' : $label?->Gelb_Name,
                 'parent' => null,
             ];
 
-            if (! $label) {
-                continue;
+            if ($label) {
+                foreach ($byLabel->get((int) $label->Gelb_UIN, []) as $n) {
+                    $out[] = [
+                        'type'   => 'value',
+                        'depth'  => $depth + 1,
+                        'name'   => $n->Genm_Name,
+                        'label'  => null,
+                        'parent' => $nameById->get($n->Parn_Genm_UIN),
+                    ];
+                }
             }
 
-            foreach ($byLabel->get((int) $label->Gelb_UIN, []) as $n) {
-                $out[] = [
-                    'type'   => 'value',
-                    'depth'  => $h->depth + 1,
-                    'name'   => $n->Genm_Name,
-                    'label'  => null,
-                    'parent' => $nameById->get($n->Parn_Genm_UIN),
-                ];
+            foreach ($childrenOf->get($uin, []) as $child) {
+                $walk($child, $depth + 1);
             }
+        };
+
+        foreach ($roots as $root) {
+            $walk($root, 0);
         }
 
         return $out;
+    }
+
+    public function setHierarchyParent(int $orga, int $uin, int $parent): void
+    {
+        $heads = $this->hierarchies($orga)->keyBy(fn($h) => (int) $h->Gehy_UIN);
+        $row   = $heads->get($uin);
+
+        if (! $row || $row->Gehy_Syst) {
+            throw new DomainException('Hierarchy not found.');
+        }
+        if (! $heads->has($parent)) {
+            throw new DomainException('Parent not found.');
+        }
+
+        // walk up from the new parent: meeting $uin means a loop
+        $cur   = $parent;
+        $guard = 0;
+        while ($cur && $guard++ < 50) {
+            if ($cur === $uin) {
+                throw new DomainException('A hierarchy cannot be placed under itself or one of its own children.');
+            }
+            $cur = (int) ($heads->get($cur)?->Parn_Gehy_UIN ?? 0);
+        }
+
+        // names under this head point to names of the OLD parent head
+        $label = $this->labels($orga)->firstWhere('Gehy_UIN', $uin);
+        if (
+            $label && DB::table(self::NAME)
+            ->where('Orga_UIN', $orga)
+            ->where('Gelb_UIN', $label->Gelb_UIN)
+            ->where('Parn_Genm_UIN', '>', 0)
+            ->exists()
+        ) {
+            throw new DomainException('This hierarchy already has names under a parent. Re-parent or delete those names first.');
+        }
+
+        DB::table(self::HIER)
+            ->where('Orga_UIN', $orga)
+            ->where('Gehy_UIN', $uin)
+            ->update(['Parn_Gehy_UIN' => $parent]);
     }
 
     // ---------- Parent of a name ----------
