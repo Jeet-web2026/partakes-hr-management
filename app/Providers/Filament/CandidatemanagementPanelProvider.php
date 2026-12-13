@@ -20,6 +20,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\View;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
@@ -48,9 +49,23 @@ class CandidatemanagementPanelProvider extends PanelProvider
             ])
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_FOOTER,
-                fn() => view('filament.candidatemanagement.plan-card', [
-                    'company' => Session::get('company_information'),
-                ]),
+                function () {
+                    $orgaUin = session('selected_orga_uin');
+
+                    $plan = $orgaUin
+                        ? DB::table('tbl_tran_sbcr_plan_vldt')
+                        ->where('Indv_Orga_UIN', $orgaUin)
+                        ->where('Vtcl_UIN', 112)
+                        ->where('Stau_UIN', 100201)
+                        ->orderByDesc('Sbcr_Plan_Vldt_UIN')
+                        ->first()
+                        : null;
+
+                    return view('filament.candidatemanagement.plan-card', [
+                        'plan' => $plan,
+                        'subscriptionUrl' => 'https://partakers.in/dashboard',
+                    ]);
+                },
             )
             ->middleware([
                 EncryptCookies::class,
