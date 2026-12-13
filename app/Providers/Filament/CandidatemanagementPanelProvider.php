@@ -63,7 +63,7 @@ class CandidatemanagementPanelProvider extends PanelProvider
 
                     return view('filament.candidatemanagement.plan-card', [
                         'plan' => $plan,
-                        'subscriptionUrl' => 'https://partakers.in/dashboard',
+                        'subscriptionUrl' => route('go.settings'),
                     ]);
                 },
             )

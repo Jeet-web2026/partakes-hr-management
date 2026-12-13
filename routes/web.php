@@ -6,9 +6,8 @@ use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\JobApplicationManagementController;
 use App\Http\Controllers\Optimization\OptimizationController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Str;
 
 Route::controller(HomeController::class)->group(function () {
     Route::get('/', 'index')->name('home');
@@ -93,6 +92,23 @@ Route::controller(JobApplicationManagementController::class)->group(function () 
 Route::get('/feedback/redirect', [FeedbackController::class, 'redirectUri'])
     ->middleware('signed')
     ->name('feedback.enter');
+
+Route::get('/go/settings', function () {
+    $payload = base64_encode(json_encode([
+        'user_uin' => session('partaker_user_uin'), // adjust: your user id key
+        'orga_uin' => session('selected_orga_uin'),
+        'exp'      => now()->addSeconds(60000)->timestamp,
+        'nonce'    => Str::random(32),
+    ]));
+
+    $sig = hash_hmac('sha256', $payload, env('SSO_SECRET', 1234));
+
+    return redirect(config('services.contact_app.settings_url') . '/sso?' . http_build_query([
+        'data' => $payload,
+        'sig'  => $sig,
+        'tab'  => 'subscription',
+    ]));
+})->middleware('web')->name('go.settings');
 
 Route::fallback(function () {
     return redirect()->route('home');
