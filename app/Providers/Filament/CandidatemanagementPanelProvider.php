@@ -46,16 +46,6 @@ class CandidatemanagementPanelProvider extends PanelProvider
                 Feedback::class,
                 Dashboard::class,
             ])
-            ->navigationGroups([
-                NavigationGroup::make('Billing')->collapsible(false),
-            ])
-            ->navigationItems([
-                NavigationItem::make('Past Record')
-                    ->icon('heroicon-o-clock')
-                    ->group('Billing')
-                    ->sort(100)
-                    ->url('#'),
-            ])
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_FOOTER,
                 fn() => view('filament.candidatemanagement.plan-card', [
