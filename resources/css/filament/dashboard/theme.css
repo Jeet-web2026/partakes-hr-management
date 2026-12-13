@@ -69,22 +69,22 @@
     border-radius: 12px !important;
 }
 
-.fi-main-sidebar{
+.fi-main-sidebar {
     z-index: 28 !important;
 }
 
-.fi-sidebar-close-overlay{
+.fi-sidebar-close-overlay {
     z-index: 25 !important;
 }
 
 .fi-ta-ctn {
-    background-color: #0a1428;   /* page/table background */
-    border-color: #1f2a44;       /* border */
+    background-color: #0a1428; /* page/table background */
+    border-color: #1f2a44; /* border */
 }
 
 .fi-ta-header-cell,
 .fi-ta-header {
-    background-color: #111c33;   /* header row */
+    background-color: #111c33; /* header row */
 }
 
 .fi-ta-row {
@@ -93,4 +93,15 @@
 
 .fi-ta-empty-state {
     background-color: transparent;
+}
+
+.fi-sidebar {
+    background-color: #111827;
+}
+.fi-sidebar-item-active > a {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+.fi-sidebar-group-label {
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
 }

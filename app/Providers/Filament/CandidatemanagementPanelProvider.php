@@ -5,12 +5,16 @@ namespace App\Providers\Filament;
 use App\Filament\Dashboard;
 use App\Filament\Feedback;
 use Illuminate\Support\Str;
+use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
+use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
@@ -30,6 +34,7 @@ class CandidatemanagementPanelProvider extends PanelProvider
             ->default()
             ->sidebarCollapsibleOnDesktop()
             ->viteTheme('resources/css/filament/dashboard/theme.css')
+            ->defaultThemeMode(ThemeMode::Dark)
             ->brandName('')
             ->colors([
                 'primary' => Color::hex('#ffffff'),
@@ -39,8 +44,24 @@ class CandidatemanagementPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Candidatemanagement/Widgets'), for: 'App\Filament\Candidatemanagement\Widgets')
             ->pages([
                 Feedback::class,
-                Dashboard::class
+                Dashboard::class,
             ])
+            ->navigationGroups([
+                NavigationGroup::make('Billing')->collapsible(false),
+            ])
+            ->navigationItems([
+                NavigationItem::make('Past Record')
+                    ->icon('heroicon-o-clock')
+                    ->group('Billing')
+                    ->sort(100)
+                    ->url('#'),
+            ])
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_FOOTER,
+                fn() => view('filament.candidatemanagement.plan-card', [
+                    'company' => Session::get('company_information'),
+                ]),
+            )
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
