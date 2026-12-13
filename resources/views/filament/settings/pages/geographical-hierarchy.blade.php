@@ -65,7 +65,7 @@
                                 <select id="hierParent" wire:model="hierParent" class="{{ $input }}">
                                     @foreach ($parentChoices as $h)
                                     <option value="{{ $h->Gehy_UIN }}">
-                                        {{ $h->Parn_Name ? $h->Gehy_Name . ' > ' . $h->Parn_Name : $h->Gehy_Name }}
+                                        {{ $h->Parn_Name ? $h->Gehy_Name . ' < ' . $h->Parn_Name : $h->Gehy_Name }}
                                     </option>
                                     @endforeach
                                 </select>
@@ -114,7 +114,7 @@
                                         maxlength="100" x-init="$nextTick(() => $el.focus())" class="{{ $input }}">
                                     @else
                                     <span class="{{ $h->Gehy_Syst ? 'font-semibold' : '' }}">
-                                        {{ $h->Parn_Name ? $h->Gehy_Name . ' > ' . $h->Parn_Name : $h->Gehy_Name }}
+                                        {{ $h->Parn_Name ? $h->Gehy_Name . ' < ' . $h->Parn_Name : $h->Gehy_Name }}
                                     </span>
                                     @if ($h->Gehy_Syst)
                                     <span class="{{ $pill }} ml-2">System</span>
@@ -192,7 +192,7 @@
                                     <option value="">Select…</option>
                                     @foreach ($availableHeads as $h)
                                     <option value="{{ $h->Gehy_UIN }}">
-                                        {{ $h->Parn_Name ? $h->Gehy_Name . ' > ' . $h->Parn_Name : $h->Gehy_Name }}
+                                        {{ $h->Parn_Name ? $h->Gehy_Name . ' < ' . $h->Parn_Name : $h->Gehy_Name }}
                                     </option>
                                     @endforeach
                                 </select>
