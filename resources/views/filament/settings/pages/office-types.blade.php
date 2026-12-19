@@ -57,8 +57,8 @@
                         type="button"
                         wire:click="openCreate"
                         @disabled($allLevelsCreated)
-                        aria-label="Add Office Type"
-                        title="{{ $allLevelsCreated ? 'All office types have already been created' : 'Add Office Type' }}"
+                        aria-label="Add Office Hierkey"
+                        title="{{ $allLevelsCreated ? 'All office types have already been created' : 'Add Office Hierkey' }}"
                         class="inline-flex h-9 w-9 sm:w-auto sm:px-4 items-center justify-center gap-2 rounded-md bg-[#3c83f6] text-sm font-medium text-white transition hover:bg-[#3c83f6]/90 disabled:cursor-not-allowed disabled:opacity-40">
                         <svg
                             xmlns="http://www.w3.org/2000/svg"
@@ -67,7 +67,7 @@
                             <path d="M5 12h14" />
                             <path d="M12 5v14" />
                         </svg>
-                        <span class="hidden sm:inline">Add</span>
+                        <span class="hidden sm:inline">Add Office Hierkey</span>
                     </button>
                     <x-feedback-button page="10000018" />
                 </div>
@@ -81,7 +81,7 @@
             <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-white/10 bg-white/[0.04] text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        <th class="px-5 py-3">Type Name</th>
+                        <th class="px-5 py-3">Office Name</th>
                         <th class="px-5 py-3">Parent Office</th>
                         <th class="px-5 py-3">Status</th>
                         <th class="px-5 py-3">Created By</th>
@@ -199,7 +199,7 @@
 
             <div class="mb-4 flex items-center justify-between">
                 <h3 class="text-base font-semibold">
-                    {{ $editingUin ? 'Edit office type' : 'Add office type' }}
+                    {{ $editingUin ? 'Edit Office Hierkey' : 'Add Office Hierkey' }}
                 </h3>
                 <button type="button" wire:click="closeForm"
                     class="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10">
@@ -214,7 +214,7 @@
                     <label class="mb-1 block text-sm font-medium">Parent Office</label>
                     <select
                         wire:model.live="formLevel"
-                        class="h-10 w-full rounded-md border border-white/10 bg-transparent px-3 text-sm text-white focus:outline-none focus:ring-1 focus:ring-primary [&>option]:bg-slate-900" {{ $editingUin ? 'disabled' : '' }}>
+                        class="h-10 w-full rounded-md border border-white/10 bg-transparent px-3 text-sm text-white focus:outline-none focus:ring-1 focus:ring-primary [&>option]:bg-slate-900">
                         <option value="">Select Parent Office</option>
                         @foreach ($this->availableLevels as $level)
                         <option value="{{ $level->value }}" class="bg-slate-900">{{ $level->label() }}</option>
@@ -227,7 +227,7 @@
 
                 {{-- Level name --}}
                 <div>
-                    <label class="mb-1 block text-sm font-medium">New Office Type Name</label>
+                    <label class="mb-1 block text-sm font-medium">Add Child Office name</label>
                     <input
                         type="text"
                         wire:model="formName"
@@ -255,10 +255,6 @@
 
                 {{-- Actions --}}
                 <div class="flex justify-end gap-2 pt-2">
-                    <button type="button" wire:click="closeForm"
-                        class="rounded border border-white/10 px-3 py-2 text-sm hover:bg-white/5">
-                        Cancel
-                    </button>
                     <button type="submit"
                         wire:loading.attr="disabled"
                         wire:target="save"

@@ -32,7 +32,7 @@ class GeographicalHierarchy extends Page
     public int $previewPage = 1;
     private const PREVIEW_PER_PAGE = 15;
 
-    public string $tab = 'hierarchy';   // hierarchy | label (shown as "Geographical Head") | name
+    public string $tab = 'hierarchy';   // hierarchy | label (shown as "Hierarchy Type") | name
 
     // Step 1 - geographical hierarchy
     public ?int $hierParent = null;     // selected "Under" value, Primary by default
@@ -41,7 +41,7 @@ class GeographicalHierarchy extends Page
     // Step 2 - geographical head (one per hierarchy)
     public ?int $labelHier = null;
     public string $labelName = '';
-    public string $labelType = 'Self';   // Self (shown as "Administrator") | System
+    public string $labelType = 'Self';   // Self (shown as "Administrator will define") | System (shown as "System Define Data")
 
     // Step 3 - geographical name (many per head, each under a parent)
     public ?int $nameLabel = null;
@@ -289,6 +289,12 @@ class GeographicalHierarchy extends Page
         )));
     }
 
+    /** Clear every ticked value */
+    public function clearSelection(): void
+    {
+        $this->nameSourceUins = [];
+    }
+
     /** Remove one value from the right-side "selected" list */
     public function unpick(int $uin): void
     {
@@ -372,31 +378,34 @@ class GeographicalHierarchy extends Page
             ? (int) $svc->findName($orga, (int) $this->editUin)?->Gelb_UIN
             : 0;
 
-        // hierarchy being edited: every hierarchy except itself and its own descendants
-        // (moving it under one of its children would create a loop)
-        $editHierParentOptions = collect();
+        // hierarchy being edited: every hierarchy is listed and selectable
+        // (the service decides on save whether the move is allowed)
+        $editHierParentOptions = $this->editKind === 'hier'
+            ? $heads->values()
+            : collect();
 
-        if ($this->editKind === 'hier') {
-            $blocked = [(int) $this->editUin => true];
+        // parent names a new value can sit under (empty for the top level)
+        $parentOptions = $selectedLabel ? $svc->parentNameOptions($orga, (int) $this->nameLabel) : [];
 
-            do {
-                $added = false;
-                foreach ($heads as $h) {
-                    $id = (int) $h->Gehy_UIN;
-                    if (! isset($blocked[$id]) && isset($blocked[(int) $h->Parn_Gehy_UIN])) {
-                        $blocked[$id] = true;
-                        $added = true;
-                    }
-                }
-            } while ($added);
+        // plain name of the chosen parent, for the "UP < India" display of picked values
+        $parentNameText = $this->nameParent
+            ? $svc->findName($orga, (int) $this->nameParent)?->Genm_Name
+            : null;
 
-            $editHierParentOptions = $heads
-                ->reject(fn($h) => isset($blocked[(int) $h->Gehy_UIN]))
-                ->values();
+        // Add button is active only when every mandatory field is filled
+        $canAddName = false;
+
+        if ($selectedLabel) {
+            $parentOk = empty($parentOptions) || (int) $this->nameParent > 0;
+            $valueOk  = $isSystemHead
+                ? ($this->nameSource && count($this->nameSourceUins) > 0)
+                : trim($this->nameText) !== '';
+
+            $canAddName = $parentOk && $valueOk;
         }
 
         return [
-            'parentOptions'         => $selectedLabel ? $svc->parentNameOptions($orga, (int) $this->nameLabel) : [],
+            'parentOptions'         => $parentOptions,
             'editParentOptions'     => $editLabel ? $svc->parentNameOptions($orga, $editLabel) : [],
             'editHierParentOptions' => $editHierParentOptions,
             'heads'          => $heads,
@@ -412,6 +421,8 @@ class GeographicalHierarchy extends Page
             'pickedNames'    => $isSystemHead && $this->nameSource
                 ? $svc->sourceNames($this->nameSource, array_map('intval', $this->nameSourceUins))
                 : [],
+            'parentNameText' => $parentNameText,
+            'canAddName'     => $canAddName,
             'names'          => $names,
             'nameCount'      => $svc->nameCount($orga),
             'tree'           => array_merge([$primary], $treePageRows),

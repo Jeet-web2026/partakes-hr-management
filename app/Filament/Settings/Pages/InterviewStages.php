@@ -23,6 +23,7 @@ class InterviewStages extends Page
     private const ACTIVE_COLUMN = 'Stage_Status';
 
     protected static ?string $navigationLabel = 'Recruitment Stages';
+    protected static ?string $title = 'Recruitment Stages';
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
     protected static ?int $navigationSort = 11;
     protected static ?string $slug = 'interview-stages';

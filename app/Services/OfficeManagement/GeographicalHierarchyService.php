@@ -598,6 +598,13 @@ class GeographicalHierarchyService
         return $out;
     }
 
+    /**
+     * Move a hierarchy under another parent.
+     *
+     * If the chosen parent is one of the hierarchy's own descendants, the two are swapped:
+     * the chosen descendant first moves up to the hierarchy's old parent (its own children
+     * go with it), then the hierarchy goes under it. No loop, nothing becomes unreachable.
+     */
     public function setHierarchyParent(int $orga, int $uin, int $parent): void
     {
         $heads = $this->hierarchies($orga)->keyBy(fn($h) => (int) $h->Gehy_UIN);
@@ -606,22 +613,56 @@ class GeographicalHierarchyService
         if (! $row || $row->Gehy_Syst) {
             throw new DomainException('Hierarchy not found.');
         }
+        if ($parent === $uin) {
+            throw new DomainException('A hierarchy cannot be placed under itself.');
+        }
         if (! $heads->has($parent)) {
             throw new DomainException('Parent not found.');
         }
 
-        // walk up from the new parent: meeting $uin means a loop
-        $cur   = $parent;
-        $guard = 0;
+        $oldParent = (int) $row->Parn_Gehy_UIN;
+
+        // walk up from the new parent: meeting $uin means the new parent is one of its descendants
+        $isDescendant = false;
+        $cur          = $parent;
+        $guard        = 0;
+
         while ($cur && $guard++ < 50) {
             if ($cur === $uin) {
-                throw new DomainException('A hierarchy cannot be placed under itself or one of its own children.');
+                $isDescendant = true;
+                break;
             }
             $cur = (int) ($heads->get($cur)?->Parn_Gehy_UIN ?? 0);
         }
 
-        // names under this head point to names of the OLD parent head
-        $label = $this->labels($orga)->firstWhere('Gehy_UIN', $uin);
+        // names under a moved head point to names of its OLD parent head, so they would break
+        $this->assertNoParentNames($orga, $uin);
+
+        if ($isDescendant) {
+            $this->assertNoParentNames($orga, $parent);
+        }
+
+        DB::transaction(function () use ($orga, $uin, $parent, $oldParent, $isDescendant) {
+            if ($isDescendant) {
+                // lift the chosen descendant (with its own children) to the old parent first
+                DB::table(self::HIER)
+                    ->where('Orga_UIN', $orga)
+                    ->where('Gehy_UIN', $parent)
+                    ->update(['Parn_Gehy_UIN' => $oldParent]);
+            }
+
+            DB::table(self::HIER)
+                ->where('Orga_UIN', $orga)
+                ->where('Gehy_UIN', $uin)
+                ->update(['Parn_Gehy_UIN' => $parent]);
+        });
+    }
+
+    /** Refuse to move a hierarchy whose head already has names saved under a parent name */
+    private function assertNoParentNames(int $orga, int $hier): void
+    {
+        $label = $this->labels($orga)->firstWhere('Gehy_UIN', $hier);
+
         if (
             $label && DB::table(self::NAME)
             ->where('Orga_UIN', $orga)
@@ -631,16 +672,11 @@ class GeographicalHierarchyService
         ) {
             throw new DomainException('This hierarchy already has names under a parent. Re-parent or delete those names first.');
         }
-
-        DB::table(self::HIER)
-            ->where('Orga_UIN', $orga)
-            ->where('Gehy_UIN', $uin)
-            ->update(['Parn_Gehy_UIN' => $parent]);
     }
 
     // ---------- Parent of a name ----------
 
-    /** All hierarchies above this one (Primary excluded) */
+    /** All hierarchies above this one, nearest parent first (Primary excluded) */
     private function ancestorUins(int $orga, int $hier): array
     {
         $parentOf = DB::table(self::HIER)->where('Orga_UIN', $orga)->pluck('Parn_Gehy_UIN', 'Gehy_UIN');
@@ -656,7 +692,10 @@ class GeographicalHierarchyService
         return $out;
     }
 
-    /** @return array<int,string> names a value under this head can sit under */
+    /**
+     * @return array<int,string> names a value under this head can sit under.
+     * Only the names of the IMMEDIATE parent level are listed (not every level above it).
+     */
     public function parentNameOptions(int $orga, int $labelUin): array
     {
         $hier = (int) DB::table(self::LABL)->where('Orga_UIN', $orga)->where('Gelb_UIN', $labelUin)->value('Gehy_UIN');
@@ -666,11 +705,12 @@ class GeographicalHierarchyService
             return [];
         }
 
+        $immediateParent = $ancestors[0];   // nearest hierarchy above this one
+
         return DB::table(self::NAME . ' as n')
             ->join(self::LABL . ' as l', 'l.Gelb_UIN', '=', 'n.Gelb_UIN')
             ->where('n.Orga_UIN', $orga)
-            ->whereIn('l.Gehy_UIN', $ancestors)
-            ->orderBy('l.Gehy_UIN')
+            ->where('l.Gehy_UIN', $immediateParent)
             ->orderBy('n.Genm_Name')
             ->get(['n.Genm_UIN', 'n.Genm_Name', 'l.Gelb_Name'])
             ->mapWithKeys(fn($r) => [(int) $r->Genm_UIN => "{$r->Genm_Name} ({$r->Gelb_Name})"])

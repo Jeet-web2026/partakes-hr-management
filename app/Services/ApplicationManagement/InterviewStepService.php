@@ -68,6 +68,9 @@ class InterviewStepService
         return InterviewStep::query()
             ->with('status')
             ->forOrganisation($orgaUin)
+            // Template rows (Orga_UIN = 101) are seed data only and must not
+            // appear in the report. They are copied to each new org on setup.
+            ->where('Orga_UIN', '!=', self::TEMPLATE_ORG)
             ->orderBy('Stage_Sort')
             ->get();
     }

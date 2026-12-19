@@ -24,6 +24,7 @@ class OfficeLevels extends Page
     use HasCompanyHeader, WithPagination;
 
     protected static ?string $navigationLabel = 'Office Hierarchy';
+    protected static ?string $title = 'Office Hierarchy';
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingOffice2;
     protected static ?int $navigationSort = 9;
     protected static ?string $slug = 'office-types';
@@ -138,6 +139,16 @@ class OfficeLevels extends Page
             session()->now('error', 'All office types have already been created.');
 
             return;
+        }
+
+        // Brand-new organisation: default the dropdown to "Primary"
+        if (count($this->availableLevels) === count(OfficeLevel::cases())) {
+            $primary = OfficeLevel::tryFrom(1);
+
+            if ($primary) {
+                $this->formLevel = (string) $primary->value;
+                $this->formName = $primary->label();
+            }
         }
 
         $this->showForm = true;
