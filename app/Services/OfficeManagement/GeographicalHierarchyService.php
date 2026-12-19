@@ -41,28 +41,110 @@ class GeographicalHierarchyService
         ];
     }
 
+    private function sourceMapNew(): array
+    {
+        return [
+            'country' => [
+                'table' => 'tbl_mast_cutr',
+                'id' => 'Admn_Cutr_Mast_UIN',
+                'name' => 'Name',
+            ],
+
+            'state' => [
+                'table' => 'tbl_mast_stat',
+                'id' => 'Stat_UIN',
+                'name' => 'Stat_Comp_Name',
+                'parent' => [
+                    'table' => 'tbl_mast_cutr',
+                    'id' => 'Admn_Cutr_Mast_UIN',
+                    'name' => 'Name',
+                    'foreign_key' => 'Cutr_UIN',
+                ],
+            ],
+
+            'district' => [
+                'table' => 'tbl_mast_dist',
+                'id' => 'Dist_UIN',
+                'name' => 'Dist_Comp_Name',
+                'parent' => [
+                    'table' => 'tbl_mast_stat',
+                    'id' => 'Stat_UIN',
+                    'name' => 'Stat_Comp_Name',
+                    'foreign_key' => 'Stat_UIN',
+                ],
+            ],
+
+            'pincode' => [
+                'table' => 'tbl_mast_pin_code',
+                'id' => 'Pin_code_UIN',
+                'name' => 'pin_code_No',
+            ],
+        ];
+    }
+
     /**
      * Values of the chosen master (searchable, capped so big masters like pincode stay fast).
      *
      * @return array<int|string,string> source row UIN => name
      */
-    public function sourceOptions(?string $key, ?string $search = null, int $limit = 300): array
-    {
-        $map = $this->sourceMap();
+    public function sourceOptions(
+        ?string $key,
+        ?string $search = null,
+        int $limit = 300
+    ): array {
+        $map = $this->sourceMapNew();
 
         if (! $key || ! isset($map[$key])) {
             return [];
         }
 
-        [$table, $id, $name] = $map[$key];
+        $config = $map[$key];
 
-        $q = DB::table($table)->orderBy($name);
+        $query = DB::table($config['table'] . ' as source')
+            ->select([
+                "source.{$config['id']} as source_uin",
+                "source.{$config['name']} as source_name",
+            ]);
 
-        if ($search !== null && trim($search) !== '') {
-            $q->where($name, 'like', '%' . trim($search) . '%');
+        if (isset($config['parent'])) {
+            $parent = $config['parent'];
+
+            $query->leftJoin(
+                $parent['table'] . ' as parent',
+                "source.{$parent['foreign_key']}",
+                '=',
+                "parent.{$parent['id']}"
+            );
+
+            $query->addSelect(
+                "parent.{$parent['name']} as parent_name"
+            );
         }
 
-        return $q->limit($limit)->pluck($name, $id)->all();
+        if ($search !== null && trim($search) !== '') {
+            $query->where(
+                "source.{$config['name']}",
+                'like',
+                '%' . trim($search) . '%'
+            );
+        }
+
+        return $query
+            ->orderBy("source.{$config['name']}")
+            ->limit($limit)
+            ->get()
+            ->mapWithKeys(function ($row) {
+                $text = $row->source_name;
+
+                if (isset($row->parent_name) && $row->parent_name !== '') {
+                    $text .= ' < ' . $row->parent_name;
+                }
+
+                return [
+                    $row->source_uin => $text,
+                ];
+            })
+            ->all();
     }
 
     /**
