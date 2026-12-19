@@ -49,7 +49,7 @@ class OfficeLevels extends Page
     public bool $showForm = false;
     public string $search = '';
     public string $levelFilter = '';
-    public string $formLevel = '';
+    public string $formLevel = '';   // Parent Office: '0' = Primary, otherwise the parent's Hiky_UIN
     public string $formName = '';
     public string $formStatus = '100201';
 
@@ -82,17 +82,6 @@ class OfficeLevels extends Page
         $this->resetPage();
     }
 
-    // Pre-fill the name from the chosen level (only while it's empty or still a default label)
-    public function updatedFormLevel(string $value): void
-    {
-        $level = OfficeLevel::tryFrom((int) $value);
-        $defaults = array_map(fn(OfficeLevel $l) => $l->label(), OfficeLevel::cases());
-
-        if ($level && ($this->formName === '' || in_array($this->formName, $defaults, true))) {
-            $this->formName = $level->label();
-        }
-    }
-
     #[On('company-switched')]
     public function refreshOrganisation(): void
     {
@@ -119,38 +108,28 @@ class OfficeLevels extends Page
         );
     }
 
-    // Levels not yet created for this organisation (plus the one being edited, if any)
+    // Parent Office dropdown: Primary first, then the organisation's own hierarchies below it
+    // (the row being edited is left out, it cannot be its own parent)
     #[Computed]
     public function availableLevels(): array
     {
-        $used = app(MastHierKeyService::class)->usedLevels($this->orgaUin, $this->editingUin);
-
-        return array_values(array_filter(
-            OfficeLevel::cases(),
-            fn(OfficeLevel $level) => ! in_array($level->value, $used, true),
-        ));
+        return app(MastHierKeyService::class)->parentOptions($this->orgaUin, $this->editingUin);
     }
 
     public function openCreate(): void
     {
         $this->resetForm();
 
-        if (count($this->availableLevels) === 0) {
-            session()->now('error', 'All office types have already been created.');
+        // default to the first parent that can still take a child (a new company gets "Primary")
+        $first = collect($this->availableLevels)->first(fn($o) => ! $o['disabled']);
+
+        if (! $first) {
+            session()->now('error', 'All office hierarchy levels have already been created.');
 
             return;
         }
 
-        // Brand-new organisation: default the dropdown to "Primary"
-        if (count($this->availableLevels) === count(OfficeLevel::cases())) {
-            $primary = OfficeLevel::tryFrom(1);
-
-            if ($primary) {
-                $this->formLevel = (string) $primary->value;
-                $this->formName = $primary->label();
-            }
-        }
-
+        $this->formLevel = (string) $first['uin'];
         $this->showForm = true;
     }
 
@@ -160,7 +139,7 @@ class OfficeLevels extends Page
 
         $this->resetErrorBag();
         $this->editingUin = (string) $level->getKey();
-        $this->formLevel = (string) $level->Hiky_Levl;
+        $this->formLevel = (string) (int) $level->Parn_Hiky_UIN;
         $this->formName = $level->Hiky_Levl_Name ?? '';
         $this->formStatus = (string) $level->Stau_UIN;
         $this->showForm = true;
@@ -176,7 +155,7 @@ class OfficeLevels extends Page
     public function save(): void
     {
         $this->validate([
-            'formLevel' => ['required', Rule::in(array_column(OfficeLevel::cases(), 'value'))],
+            'formLevel' => ['required'],
             'formName' => ['required', 'string', 'max:100'],
             'formStatus' => ['required', Rule::in(['100201', '100202'])],
         ]);
@@ -186,7 +165,7 @@ class OfficeLevels extends Page
         try {
             if ($this->editingUin) {
                 $service->update($this->findLevel($this->editingUin), [
-                    'Hiky_Levl' => (int) $this->formLevel,
+                    'Parn_Hiky_UIN' => (int) $this->formLevel,
                     'Hiky_Levl_Name' => $this->formName,
                     'Stau_UIN' => (int) $this->formStatus,
                 ], $this->userUin);
@@ -204,7 +183,7 @@ class OfficeLevels extends Page
                 $message = 'Office type added successfully.';
             }
         } catch (ValidationException $e) {
-            // Duplicate level for this organisation: show it under the field
+            // Invalid / already used parent: show it under the field
             $this->addError('formLevel', $e->validator->errors()->first());
             return;
         } catch (Throwable $e) {

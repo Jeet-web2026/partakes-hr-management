@@ -1,6 +1,7 @@
 <x-filament-panels::page>
     <main class="mt-8">
 
+        <h1 class="mb-4 text-left text-2xl font-semibold">Office Hierarchy</h1>
         <!-- Toolbar -->
         <div class="flex flex-col gap-3 mb-3">
             <div class="flex items-center justify-between gap-3">
@@ -51,14 +52,18 @@
 
                 {{-- Right side --}}
                 <div class="flex items-center gap-1.5 sm:gap-2">
-                    @php($allLevelsCreated = $editingUin === null && count($this->availableLevels) === 0)
+                    {{-- no parent left that can take a child (every parent already has one, or 7 levels reached) --}}
+                    @php
+                    $allLevelsCreated = $editingUin === null
+                        && collect($this->availableLevels)->every(fn($o) => $o['disabled']);
+                    @endphp
 
                     <button
                         type="button"
                         wire:click="openCreate"
                         @disabled($allLevelsCreated)
                         aria-label="Add Office Hierkey"
-                        title="{{ $allLevelsCreated ? 'All office types have already been created' : 'Add Office Hierkey' }}"
+                        title="{{ $allLevelsCreated ? 'All office hierarchy levels have already been created' : 'Add Office Hierkey' }}"
                         class="inline-flex h-9 w-9 sm:w-auto sm:px-4 items-center justify-center gap-2 rounded-md bg-[#3c83f6] text-sm font-medium text-white transition hover:bg-[#3c83f6]/90 disabled:cursor-not-allowed disabled:opacity-40">
                         <svg
                             xmlns="http://www.w3.org/2000/svg"
@@ -67,7 +72,7 @@
                             <path d="M5 12h14" />
                             <path d="M12 5v14" />
                         </svg>
-                        <span class="hidden sm:inline">Add Office Hierkey</span>
+                        <span class="hidden sm:inline">Add</span>
                     </button>
                     <x-feedback-button page="10000018" />
                 </div>
@@ -99,23 +104,7 @@
                         </td>
                         <td class="px-5 py-3 align-top">
                             <span class="inline-flex items-center rounded border border-[#3c83f6]/30 bg-[#3c83f6]/15 px-2.5 py-0.5 text-xs font-medium text-[#3c83f6]">
-                                @if ($row->Hiky_Levl == 1)
-                                Primary
-                                @elseif ($row->Hiky_Levl == 2)
-                                Global Office
-                                @elseif ($row->Hiky_Levl == 3)
-                                Continental Office
-                                @elseif ($row->Hiky_Levl == 4)
-                                Country Head Office
-                                @elseif ($row->Hiky_Levl == 5)
-                                Registered Office
-                                @elseif ($row->Hiky_Levl == 6)
-                                Local Head Office
-                                @elseif ($row->Hiky_Levl == 7)
-                                Zonal Head Office
-                                @else
-                                -
-                                @endif
+                                {{ $row->Parent_Name }}
                             </span>
                         </td>
 
@@ -209,15 +198,16 @@
 
             <form wire:submit="save" class="space-y-4">
 
-                {{-- Level: only levels not yet created (plus the current one when editing) --}}
+                {{-- Parent office: Primary is always first, the organisation's own hierarchies are listed below it --}}
                 <div>
                     <label class="mb-1 block text-sm font-medium">Parent Office</label>
                     <select
                         wire:model.live="formLevel"
                         class="h-10 w-full rounded-md border border-white/10 bg-transparent px-3 text-sm text-white focus:outline-none focus:ring-1 focus:ring-primary [&>option]:bg-slate-900">
                         <option value="">Select Parent Office</option>
-                        @foreach ($this->availableLevels as $level)
-                        <option value="{{ $level->value }}" class="bg-slate-900">{{ $level->label() }}</option>
+
+                        @foreach ($this->availableLevels as $option)
+                        <option value="{{ $option['uin'] }}" class="bg-slate-900">{{ $option['name'] }}</option>
                         @endforeach
                     </select>
                     @error('formLevel')

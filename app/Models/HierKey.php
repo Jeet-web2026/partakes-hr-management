@@ -26,6 +26,7 @@ class HierKey extends Model
         'MoOn',
         'DeBy',
         'DeOn',
+        'Parn_Hiky_UIN'
     ];
 
     protected $casts = [
