@@ -3,6 +3,7 @@
         {{-- Flash messages --}}
         <x-globalresponse />
 
+        <h1 class="text-left text-2xl font-semibold">Recruitment Stages</h1>
         <!-- Toolbar -->
         <div class="mb-6 hidden">
             <div class="flex items-center justify-between gap-3">
