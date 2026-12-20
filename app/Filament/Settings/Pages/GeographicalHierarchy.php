@@ -5,6 +5,8 @@ namespace App\Filament\Settings\Pages;
 use App\Filament\Candidatemanagement\Pages\Common\HasCompanyHeader;
 use App\Services\OfficeManagement\GeographicalHierarchyService;
 use BackedEnum;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\HtmlString;
 use DomainException;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Session;
@@ -17,11 +19,19 @@ class GeographicalHierarchy extends Page
 {
     use HasCompanyHeader;
     use WithPagination;
-
-    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-globe-alt';
     protected static ?string $navigationLabel = 'Geographical Hierarchy';
     protected static ?string $slug            = 'geographical-hierarchy';
     protected string $view                    = 'filament.settings.pages.geographical-hierarchy';
+
+    public static function getNavigationIcon(): string|BackedEnum|Htmlable|null
+    {
+        return new HtmlString(
+            '<svg viewBox="0 0 24 24" class="h-6 w-6" aria-hidden="true">'
+                . '<rect width="24" height="24" rx="5" fill="#3c83f6"/>'
+                . '<path d="M9.5 17.5V6.5h3a3 3 0 0 1 0 6h-3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+                . '</svg>'
+        );
+    }
 
     #[Locked]
     public string $userUin = '';

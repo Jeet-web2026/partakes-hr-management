@@ -41,10 +41,6 @@
                     @class([ '-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition' , 'border-[#3c83f6] text-[#3c83f6]'=> $tab === $key,
                     'border-transparent text-muted-foreground hover:text-white' => $tab !== $key,
                     ])>
-                    @if ($key === 'hierarchy')
-                    {{-- blue P icon before "HR Setting" --}}
-                    <span class="inline-flex h-5 w-5 items-center justify-center rounded bg-[#3c83f6] text-[11px] font-bold leading-none text-white" aria-hidden="true">P</span>
-                    @endif
                     {{ $text }}
                 </button>
                 @endforeach

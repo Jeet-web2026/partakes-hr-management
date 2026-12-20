@@ -83,12 +83,14 @@ $userData = is_array($userData) ? $userData : [];
                     x-cloak
                     x-transition
                     class="absolute right-0 top-[50px] mt-8 lg:mt-2 w-40 rounded-md border border-white/10 bg-card shadow-xl z-50 py-1">
+                    @unless (request()->is('dashboard', 'dashboard/*', 'candidate-management', 'candidate-management/*', 'employee-posting', 'employee-posting/*', 'joining-questions', 'joining-questions/*'))
                     <a
-                        href="{{ request()->is('settings/*') || request()->is('applications/*') ? '/dashboard' : '' }}"
+                        href="/dashboard"
                         class="flex items-center gap-2 px-3 py-2 text-sm text-white/80 hover:text-white hover:bg-white/10 transition">
                         <i class="ri-dashboard-line"></i>
                         Dashboard
                     </a>
+                    @endunless
 
                     <a
                         href="{{ $backurlforSettings }}"

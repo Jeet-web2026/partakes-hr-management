@@ -6,13 +6,26 @@ use App\Filament\Candidatemanagement\Pages\Common\HasCompanyHeader;
 use App\Services\Dashboard\DashboardManagementService;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Session;
+use BackedEnum;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\HtmlString;
 
 class Dashboard extends Page
 {
     use HasCompanyHeader;
 
     // Icon shown next to the nav label
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-squares-2x2';
+    // protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-squares-2x2';
+
+    public static function getNavigationIcon(): string|BackedEnum|Htmlable|null
+    {
+        return new HtmlString(
+            '<svg viewBox="0 0 24 24" class="h-6 w-6" aria-hidden="true">'
+                . '<rect width="24" height="24" rx="5" fill="#3c83f6"/>'
+                . '<path d="M9.5 17.5V6.5h3a3 3 0 0 1 0 6h-3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+                . '</svg>'
+        );
+    }
 
     // Label shown in the left menu
     protected static ?string $navigationLabel = 'Dashboard';
