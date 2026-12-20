@@ -127,9 +127,9 @@
             </svg>
         </div>
 
-        <h1>Application submitted successfully</h1>
+        <h1>Application Submitted Successfully!</h1>
         <p class="subtitle">
-            Thank you! Your application was received on
+            Thank you! We received your application on
             {{ $submittedAt ?? now()->format('M j, Y \a\t g:i A') }}.
         </p>
 
@@ -141,7 +141,7 @@
             </svg>
             <div>
                 <div class="info-title">What happens next?</div>
-                <div class="info-text">Our team will review your application and contact you if we need anything further.</div>
+                <div class="info-text">Our team will review your application and contact you if any additional information is required.</div>
             </div>
         </div>
 
@@ -152,11 +152,11 @@
             </svg>
             <div>
                 <div class="info-title">This link is no longer available</div>
-                <div class="info-text">For security, this link can only be used once. It can't be used to submit another application.</div>
+                <div class="info-text">For security reasons, this link can only be used once and cannot be used to submit another application.</div>
             </div>
         </div>
 
-        <p class="footer-text">Need to submit another application? Please contact the person who originally shared this link with you.</p>
+        
     </div>
 </body>
 

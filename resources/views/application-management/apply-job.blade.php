@@ -15,10 +15,10 @@ $chip = 'inline-block min-w-24 rounded-md border border-white/10 bg-[#0b1220] px
 
 $genders = ['male' => 'Male', 'female' => 'Female', 'other' => 'Other'];
 $motherTongues = [
-'english' => 'English', 'hindi' => 'Hindi', 'bengali' => 'Bengali',
-'marathi' => 'Marathi', 'tamil' => 'Tamil', 'telugu' => 'Telugu',
-'kannada' => 'Kannada', 'malayalam' => 'Malayalam', 'gujarati' => 'Gujarati',
-'punjabi' => 'Punjabi', 'urdu' => 'Urdu', 'odia' => 'Odia', 'other' => 'Other',
+'bengali' => 'Bengali', 'english' => 'English', 'gujarati' => 'Gujarati',
+'hindi' => 'Hindi', 'kannada' => 'Kannada', 'malayalam' => 'Malayalam',
+'marathi' => 'Marathi', 'odia' => 'Odia', 'punjabi' => 'Punjabi',
+'tamil' => 'Tamil', 'telugu' => 'Telugu', 'urdu' => 'Urdu', 'other' => 'Other',
 ];
 $mobileTypes = ['Smart Phone' => 'Smart Phone', 'Featured Phone' => 'Feature Phone', 'Satellite Phone' => 'Satellite Phone'];
 $mobileOs = ['Android' => 'Android', 'iOS' => 'iOS'];
@@ -82,7 +82,7 @@ $yesNo = ['1' => 'Yes', '0' => 'No'];
 
                 <div class="grid gap-5 p-6 sm:grid-cols-2">
                     <div>
-                        <label for="FaNm" class="{{ $label }}">First name <span class="text-red-500">*</span></label>
+                        <label for="FaNm" class="{{ $label }}">First Name <span class="text-red-500">*</span></label>
                         <input id="FaNm" name="FaNm" type="text" maxlength="100" autocomplete="given-name" required
                             value="{{ old('FaNm') }}" class="{{ $fieldClass('FaNm') }}"
                             @error('FaNm') aria-invalid="true" aria-describedby="FaNm-error" @enderror>
@@ -90,7 +90,7 @@ $yesNo = ['1' => 'Yes', '0' => 'No'];
                     </div>
 
                     <div>
-                        <label for="MiNm" class="{{ $label }}">Middle name</label>
+                        <label for="MiNm" class="{{ $label }}">Middle Name</label>
                         <input id="MiNm" name="MiNm" type="text" maxlength="100" autocomplete="additional-name"
                             value="{{ old('MiNm') }}" class="{{ $fieldClass('MiNm') }}">
                     </div>
@@ -115,14 +115,14 @@ $yesNo = ['1' => 'Yes', '0' => 'No'];
                     </div>
 
                     <div>
-                        <label for="DOB" class="{{ $label }}">Date of birth <span class="text-red-500">*</span></label>
+                        <label for="DOB" class="{{ $label }}">Date of Birth <span class="text-red-500">*</span></label>
                         <input id="DOB" name="DOB" type="date" required max="{{ now()->toDateString() }}"
                             value="{{ old('DOB') }}" class="{{ $fieldClass('DOB') }}">
                         @error('DOB') <p class="{{ $error }}">{{ $message }}</p> @enderror
                     </div>
 
                     <div>
-                        <label for="MoTu" class="{{ $label }}">Mother tongue <span class="text-red-500">*</span></label>
+                        <label for="MoTu" class="{{ $label }}">Mother Tongue <span class="text-red-500">*</span></label>
                         <select id="MoTu" name="MoTu" required class="{{ $fieldClass('MoTu') }}">
                             <option value="">Select mother tongue</option>
                             @foreach ($motherTongues as $value => $text)
@@ -355,13 +355,13 @@ $yesNo = ['1' => 'Yes', '0' => 'No'];
             {{-- Submit bar --}}
             <div class="flex flex-col gap-4 rounded-lg border border-white/10 bg-[#111a2b] p-6 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <p class="text-sm font-medium text-white">Ready to submit?</p>
-                    <p class="mt-1 text-xs text-slate-400">Check your details before sending. Your bio data is stored privately.</p>
-                </div>
+                    <p class="text-sm font-medium text-white">Ready to Submit ?</p>
+                    <p class="mt-1 text-xs text-slate-400">Please review your details before submitting your application. Your personal information is stored securely and kept private.</p>
+</div>
 
                 <button type="submit"
                     class="inline-flex shrink-0 items-center justify-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111a2b] disabled:cursor-not-allowed disabled:opacity-60">
-                    Submit application
+                    Submit Application
                 </button>
             </div>
         </form>
@@ -376,18 +376,96 @@ $yesNo = ['1' => 'Yes', '0' => 'No'];
             const originalText = submitBtn.textContent;
             let confirmed = false;
 
+            // --- Pincode validation based on country selection ---
+            const countrySelect = document.getElementById('Cutr_UIN');
+            const pincodeInput = document.getElementById('PinCod_UIN');
+
+            function getSelectedCountryName() {
+                if (!countrySelect) return '';
+                const idx = countrySelect.selectedIndex;
+                return idx >= 0 ? countrySelect.options[idx].text : '';
+            }
+
+            function showPincodeError(message) {
+                // Remove any existing client-side error
+                const existing = document.getElementById('PinCod_UIN-client-error');
+                if (existing) existing.remove();
+                if (!message || !pincodeInput) return;
+                const errorEl = document.createElement('p');
+                errorEl.id = 'PinCod_UIN-client-error';
+                errorEl.className = 'mt-1.5 text-xs text-red-400';
+                errorEl.textContent = message;
+                pincodeInput.parentNode.appendChild(errorEl);
+            }
+
+            function clearPincodeError() {
+                const existing = document.getElementById('PinCod_UIN-client-error');
+                if (existing) existing.remove();
+            }
+
+            function validatePincode() {
+                clearPincodeError();
+                if (!pincodeInput || !countrySelect) return true;
+                const pincode = pincodeInput.value.trim();
+                if (!pincode) return true; // required rule handles empty
+                const countryName = getSelectedCountryName();
+
+                let isValid = true;
+                let message = '';
+
+                if (countryName === 'India') {
+                    if (!/^\d{6}$/.test(pincode)) {
+                        isValid = false;
+                        message = 'The pincode must be 6 digits for India.';
+                    }
+                }
+
+                if (!isValid) {
+                    showPincodeError(message);
+                    return false;
+                }
+                return true;
+            }
+
+            if (countrySelect) countrySelect.addEventListener('change', validatePincode);
+            if (pincodeInput) pincodeInput.addEventListener('blur', validatePincode);
+
+            // --- Remember selected attachment filename across validation errors ---
+            const fileInput = document.getElementById('Bio_Data_Path');
+            if (fileInput) {
+                // Restore previously selected filename if page reloaded after validation error
+                const storedName = sessionStorage.getItem('applied_bio_data_name');
+                if (storedName) {
+                    fileInput.dataset.selectedName = storedName;
+                }
+                fileInput.addEventListener('change', function () {
+                    if (this.files && this.files[0]) {
+                        sessionStorage.setItem('applied_bio_data_name', this.files[0].name);
+                    } else {
+                        sessionStorage.removeItem('applied_bio_data_name');
+                    }
+                });
+            }
+
             form.addEventListener('submit', (e) => {
                 if (confirmed) return;
+
+                // Validate pincode before showing the confirm popup
+                if (!validatePincode()) {
+                    e.preventDefault();
+                    pincodeInput.focus();
+                    return;
+                }
 
                 e.preventDefault();
 
                 Swal.fire({
-                    title: 'Submit application?',
-                    text: 'Please check your details. You cannot edit the application after it is submitted.',
+                    title: 'Submit Application?',
+                    text: 'Please review your application details carefully before submitting. Once submitted, you will not be able to make any changes.',
                     icon: 'question',
                     showCancelButton: true,
-                    confirmButtonText: 'Yes, submit',
-                    cancelButtonText: 'Review again',
+                    confirmButtonText: 'Yes, Submit',
+                    cancelButtonText: 'Review Details',
                     reverseButtons: true,
                     focusCancel: true,
                     background: '#111a2b',
@@ -396,7 +474,7 @@ $yesNo = ['1' => 'Yes', '0' => 'No'];
                     cancelButtonColor: '#475569',
                 }).then((result) => {
                     if (!result.isConfirmed) {
-                        // "Review again" or dialog dismissed: make sure the button is usable
+                        // "Review Details" or dialog dismissed: make sure the button is usable
                         submitBtn.disabled = false;
                         submitBtn.textContent = originalText;
                         return;
