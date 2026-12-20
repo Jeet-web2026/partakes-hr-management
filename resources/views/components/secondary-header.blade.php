@@ -70,8 +70,8 @@
                             ? '/candidate-management'
                             : (request()->is('settings/*') ? '/dashboard' : $backurl) }}"
                             class="flex items-center gap-2 px-3 py-2 text-sm text-white/80 hover:text-white hover:bg-white/10 transition">
-                            <i class="ri-arrow-left-long-line"></i>
-                            Back
+                            <i class="ri-dashboard-line"></i>
+                            Dashboard
                         </a>
 
 

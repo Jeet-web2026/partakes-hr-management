@@ -8,6 +8,7 @@ use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -44,7 +45,8 @@ class InterviewQuestions extends Page
     public string $search = '';
     public string $formText = '';
     public string $formMarks = '';          // string because an empty <input> sends ''
-    public string $formStatus = '';
+    public string $formStatus = '100201';
+    public string $formDept = '';
 
     public function mount(): void
     {
@@ -61,7 +63,7 @@ class InterviewQuestions extends Page
     {
         $this->orgaUin = (string) Session::get('selected_orga_uin');
         $this->resetPage();
-        unset($this->questions);
+        $this->clearCaches();
     }
 
     #[Computed]
@@ -72,6 +74,21 @@ class InterviewQuestions extends Page
             $this->search,
             $this->perPage,
         );
+    }
+
+    /** UINs on the current page that are already used (edit/delete locked). */
+    #[Computed]
+    public function usedUins(): array
+    {
+        return app(MastIntvQstnService::class)->usedUins(
+            $this->questions->getCollection()->pluck('intv_qstn_UIN')->map(fn($v) => (string) $v)->all()
+        );
+    }
+
+    #[Computed]
+    public function departments(): Collection
+    {
+        return app(MastIntvQstnService::class)->departmentsForOrganisation($this->orgaUin);
     }
 
     public function updatingSearch(): void
@@ -96,11 +113,18 @@ class InterviewQuestions extends Page
     {
         $question = $this->findQuestion($uin);
 
+        if (app(MastIntvQstnService::class)->isUsed($question)) {
+            session()->now('error', 'This question has already been used and cannot be edited.');
+
+            return;
+        }
+
         $this->resetErrorBag();
         $this->editingUin = $question->getKey();
         $this->formText   = (string) $question->Question_Text;
         $this->formMarks  = $question->Qstn_Mark !== null ? (string) $question->Qstn_Mark : '';
         $this->formStatus = (string) $question->Intv_qstn_Stau;   // cast is integer, so no ->value
+        $this->formDept   = (string) $question->Dept_UIN;
         $this->showForm   = true;
     }
 
@@ -115,10 +139,12 @@ class InterviewQuestions extends Page
         $this->formMarks = trim($this->formMarks);
 
         $this->validate([
+            'formDept'   => ['required'],
             'formText'   => ['required', 'string', 'max:2000'],
             'formMarks'  => ['required', 'integer', 'min:0', 'max:100'],
             'formStatus' => ['required'],
         ], [
+            'formDept.required'  => 'Please select a department.',
             'formMarks.required' => 'Please enter the marks.',
             'formMarks.integer'  => 'Marks must be a whole number.',
             'formMarks.min'      => 'Marks cannot be negative.',
@@ -128,12 +154,20 @@ class InterviewQuestions extends Page
         $marks   = (int) $this->formMarks;
         $service = app(MastIntvQstnService::class);
 
+        // department must belong to the current organisation
+        if (! $service->departmentExists($this->orgaUin, $this->formDept)) {
+            $this->addError('formDept', 'Please select a valid department.');
+
+            return;
+        }
+
         try {
             if ($this->editingUin) {
                 $service->update($this->findQuestion($this->editingUin), [
                     'Question_Text'  => $this->formText,
-                    'Qstn_Mark' => $marks,
+                    'Qstn_Mark'      => $marks,
                     'Intv_qstn_Stau' => $this->formStatus,
+                    'Dept_UIN'       => $this->formDept,
                 ], $this->userUin);
 
                 session()->now('success', 'Question updated successfully.');
@@ -144,6 +178,7 @@ class InterviewQuestions extends Page
                     $this->formStatus,
                     $this->userUin,
                     $marks,
+                    $this->formDept,
                 );
 
                 session()->now('success', 'Question added successfully.');
@@ -154,7 +189,7 @@ class InterviewQuestions extends Page
             return;
         }
 
-        unset($this->questions);
+        $this->clearCaches();
         $this->resetForm();
     }
 
@@ -180,21 +215,26 @@ class InterviewQuestions extends Page
             return;
         }
 
-        unset($this->questions);
+        $this->clearCaches();
 
         // deleted the last row on this page -> go back one page
         if ($this->questions->isEmpty() && $this->getPage() > 1) {
             $this->previousPage();
-            unset($this->questions);
+            $this->clearCaches();
         }
 
         session()->now('success', 'Question deleted successfully.');
     }
 
+    protected function clearCaches(): void
+    {
+        unset($this->questions, $this->usedUins);
+    }
+
     protected function resetForm(): void
     {
-        $this->reset(['showForm', 'editingUin', 'formText', 'formMarks']);
-        $this->formStatus = 100201;
+        $this->reset(['showForm', 'editingUin', 'formText', 'formMarks', 'formDept']);
+        $this->formStatus = '100201';
         $this->resetErrorBag();
     }
 

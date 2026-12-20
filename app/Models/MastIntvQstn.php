@@ -27,7 +27,8 @@ class MastIntvQstn extends Model
         'Cr_By',
         'Mo_By',
         'Del_By',
-        'Qstn_Mark'
+        'Qstn_Mark',
+        'Dept_UIN'
     ];
 
     protected function casts(): array

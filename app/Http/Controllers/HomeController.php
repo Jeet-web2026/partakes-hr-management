@@ -247,7 +247,7 @@ class HomeController extends Controller
             'X-API-KEY' => config('services.contact_app.api_key'),
             'Accept'    => 'application/json',
         ])
-            ->timeout(10)
+            ->timeout(10000)
             ->post(config('services.contact_app.settings_url') . '/api/session-link', [
                 'user_uin' => $userUIN,
                 'orga_uin' => $orgaUIN,
