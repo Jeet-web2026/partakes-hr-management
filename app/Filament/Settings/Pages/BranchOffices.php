@@ -176,16 +176,41 @@ class BranchOffices extends Page
             ->whereNull('DeOn')
             ->first(['Ofic_UIN', 'Ofic_Name', 'Ofic_Code']);
 
-        $hiky = (int) ($this->form['Hiky_UIN'] ?: 0);
+        // while editing: not the office itself and not anything under it
+        $exclude = $this->editingUin
+            ? array_merge([(int) $this->editingUin], $this->descendantOfficeIds((int) $this->editingUin))
+            : [];
 
-        // offices of the chosen type come after it
-        $others = $hiky
-            ? app(MastOficService::class)->parentOptions($this->orgaUin, $hiky, $this->editingUin)
-            : collect();
+        $others = DB::table('tbl_mast_ofic')
+            ->where('Orga_UIN', (int) $this->orgaUin)
+            ->whereNull('DeOn')
+            ->when($exclude, fn($q) => $q->whereNotIn('Ofic_UIN', $exclude))
+            ->orderBy('Ofic_Name')
+            ->get(['Ofic_UIN', 'Ofic_Name', 'Ofic_Code']);
 
         return collect($primary ? [$primary] : [])
             ->merge($others)
             ->values();
+    }
+
+    protected function descendantOfficeIds(int $oficUin): array
+    {
+        $all = [];
+        $frontier = [$oficUin];
+
+        while ($frontier) {
+            $next = DB::table('tbl_mast_ofic')
+                ->whereIn('Parn_Ofic_UIN', $frontier)
+                ->whereNull('DeOn')
+                ->pluck('Ofic_UIN')
+                ->map(fn($v) => (int) $v)
+                ->all();
+
+            $frontier = array_values(array_diff($next, $all, [$oficUin]));
+            $all = array_merge($all, $frontier);
+        }
+
+        return $all;
     }
 
     #[Computed]
