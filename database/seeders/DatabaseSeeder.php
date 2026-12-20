@@ -33,7 +33,8 @@ class DatabaseSeeder extends Seeder
             JobArrangementSeeder::class,
             JoinQuestionSeeder::class,
             InterviewStepSeeder::class,
-            PrimaryOfficeSeeder::class
+            PrimaryOfficeSeeder::class,
+            NotApplicableSeeder::class
         ]);
     }
 }

@@ -11,6 +11,9 @@
     @php $designations = $this->designations; @endphp
 
     <main class="mt-8">
+
+        <h1 class="mb-6 text-left text-2xl font-semibold">Designations</h1>
+
         {{-- Toolbar --}}
         <div class="mb-6 flex items-center justify-between gap-3">
 
@@ -299,6 +302,7 @@
                 </div>
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {{-- "Not Applicable" (0) comes first in the options --}}
                     <div>
                         <label class="mb-1 block text-sm font-medium">Department <span class="text-red-400">*</span></label>
                         <select wire:model="formDept"
@@ -343,10 +347,6 @@
                 </div>
 
                 <div class="flex justify-end gap-2 pt-2">
-                    <button type="button" wire:click="closeForm"
-                        class="px-3 py-2 rounded border border-white/10 text-sm hover:bg-white/5">
-                        Cancel
-                    </button>
                     <button type="submit"
                         wire:loading.attr="disabled" wire:target="save"
                         class="px-3 py-2 rounded bg-[#3c83f6] text-white text-sm hover:bg-[#3c83f6]/90">

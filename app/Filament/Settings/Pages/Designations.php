@@ -28,6 +28,7 @@ class Designations extends Page
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBriefcase;
     protected static ?int $navigationSort = 13;
     protected static ?string $slug = 'designations';
+    public const NOT_APPLICABLE_UIN = 10001;
 
     public const PER_PAGE_OPTIONS = [50, 100, 250];
 
@@ -87,13 +88,9 @@ class Designations extends Page
     #[Computed]
     public function parentOptions(): array
     {
-        if ($this->formType === '') {
-            return [];
-        }
-
         return app(MastDsigService::class)->parentOptions(
             $this->orgaUin,
-            $this->formType,
+            null,                 // all types
             $this->editingUin,
         );
     }
@@ -174,6 +171,7 @@ class Designations extends Page
             'formType'   => ['required', Rule::enum(DesignationType::class)],
             // only Primary (0) or a designation of the same type / organisation (never itself or its children)
             'formParent' => ['required', Rule::in(array_merge([0], array_keys($this->parentOptions)))],
+            // 0 = Not Applicable (added to the options below)
             'formDept' => ['required', Rule::in(array_keys($this->departmentOptions))],
             'formProj' => ['required', Rule::in(array_keys($this->projectOptions))],
         ]);
@@ -271,23 +269,27 @@ class Designations extends Page
         return $designation;
     }
 
+    // [Dept_UIN => Dept_name]; 0 = "Not Applicable" is always the first choice
     #[Computed]
     public function departmentOptions(): array
     {
         return MastDept::query()
-            ->where('Orga_UIN', (int) $this->orgaUin)
+            ->where(fn($q) => $q->where('Orga_UIN', (int) $this->orgaUin)->orWhere('Dept_UIN', self::NOT_APPLICABLE_UIN))
             ->where(fn($q) => $q->whereNull('parn_Dept_id')->orWhereColumn('Dept_UIN', '!=', 'parn_Dept_id'))
+            ->orderByRaw('Dept_UIN = ? desc', [self::NOT_APPLICABLE_UIN])
             ->orderBy('Dept_name')
             ->pluck('Dept_name', 'Dept_UIN')
             ->all();
     }
 
+    // [Proj_UIN => Proj_name]; 0 = "Not Applicable" is always the first choice
     #[Computed]
     public function projectOptions(): array
     {
         return MastProj::query()
-            ->where('Orga_UIN', (int) $this->orgaUin)
+            ->where(fn($q) => $q->where('Orga_UIN', (int) $this->orgaUin)->orWhere('Proj_UIN', self::NOT_APPLICABLE_UIN))
             ->where(fn($q) => $q->whereNull('parn_Proj_id')->orWhereColumn('Proj_UIN', '!=', 'parn_Proj_id'))
+            ->orderByRaw('Proj_UIN = ? desc', [self::NOT_APPLICABLE_UIN])
             ->orderBy('Proj_name')
             ->pluck('Proj_name', 'Proj_UIN')
             ->all();

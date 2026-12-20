@@ -58,7 +58,7 @@ class MastDsigService
      *
      * @return array<int, string>
      */
-    public function parentOptions(string $orgUin, string $designationType, ?string $exceptDsigUin = null): array
+    public function parentOptions(string $orgUin, ?string $designationType = null, ?string $exceptDsigUin = null): array
     {
         $exclude = $exceptDsigUin
             ? array_merge([(int) $exceptDsigUin], $this->descendantIds((int) $exceptDsigUin))
@@ -66,7 +66,7 @@ class MastDsigService
 
         return MastDsig::query()
             ->where('Org_UIN', (int) $orgUin)
-            ->where('Dsig_Type', $designationType)
+            ->when($designationType, fn($q) => $q->where('Dsig_Type', $designationType))
             ->when($exclude, fn($q) => $q->whereNotIn('Dsig_UIN', $exclude))
             ->orderBy('Dsig_Name')
             ->pluck('Dsig_Name', 'Dsig_UIN')
