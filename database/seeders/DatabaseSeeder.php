@@ -32,7 +32,8 @@ class DatabaseSeeder extends Seeder
             HrMastEngaSeeder::class,
             JobArrangementSeeder::class,
             JoinQuestionSeeder::class,
-            InterviewStepSeeder::class
+            InterviewStepSeeder::class,
+            PrimaryOfficeSeeder::class
         ]);
     }
 }

@@ -18,6 +18,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\WithPagination;
 use Throwable;
+use Illuminate\Support\Facades\DB;
 
 class BranchOffices extends Page
 {
@@ -28,6 +29,7 @@ class BranchOffices extends Page
     protected static ?int $navigationSort = 10;
     protected static ?string $slug = 'branch-offices';
     public const PER_PAGE_OPTIONS = [50, 100, 250];
+    public const PRIMARY_OFFICE_UIN = 10001;
 
     public int $perPage = 50;
 
@@ -44,6 +46,10 @@ class BranchOffices extends Page
 
     #[Locked]
     public ?string $deletingUin = null;
+
+    // Close date the office already has in the database (used to lock the field for non-administrators)
+    #[Locked]
+    public ?string $originalCloseDate = null;
 
     public bool $showForm = false;
     public string $search = '';
@@ -69,7 +75,7 @@ class BranchOffices extends Page
     {
         return [
             'Hiky_UIN' => '',
-            'Parn_Ofic_UIN' => '0',
+            'Parn_Ofic_UIN' => '',   // mandatory: the user must pick "Primary Office" or a parent office
             'Ofic_Code' => '',
             'Ofic_Name' => '',
             'Ofic_Strt_Dt' => '',
@@ -112,7 +118,7 @@ class BranchOffices extends Page
     public function updatedForm(mixed $value, string $key): void
     {
         match ($key) {
-            'Hiky_UIN' => $this->form['Parn_Ofic_UIN'] = '0',
+            'Hiky_UIN' => $this->form['Parn_Ofic_UIN'] = '',
             'Cutr_UIN' => $this->form = array_merge($this->form, ['Stat_UIN' => '', 'Dist_UIN' => '']),
             'Stat_UIN' => $this->form['Dist_UIN'] = '',
             default => null,
@@ -124,6 +130,29 @@ class BranchOffices extends Page
     {
         $this->orgaUin = (string) Session::get('selected_orga_uin');
         unset($this->offices, $this->officeTypes);
+    }
+
+    /**
+     * System administrator = the logged-in user's primary email matches one of the
+     * organisation's Admin1..Admin4 emails (session 'partaker_user_data').
+     */
+    #[Computed]
+    public function isSystemAdmin(): bool
+    {
+        $user = Session::get('partaker_user_data');
+        $email = strtolower(trim((string) data_get($user, 'Prmy_Emai')));
+
+        if ($email === '') {
+            return false;
+        }
+
+        foreach (['Admin1_Email', 'Admin2_Email', 'Admin3_Email', 'Admin4_Email'] as $key) {
+            if ($email === strtolower(trim((string) data_get($user, $key)))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     #[Computed]
@@ -141,11 +170,22 @@ class BranchOffices extends Page
     #[Computed]
     public function parentOffices(): Collection
     {
+        // the system Primary Office is always the first choice
+        $primary = DB::table('tbl_mast_ofic')
+            ->where('Ofic_UIN', self::PRIMARY_OFFICE_UIN)
+            ->whereNull('DeOn')
+            ->first(['Ofic_UIN', 'Ofic_Name', 'Ofic_Code']);
+
         $hiky = (int) ($this->form['Hiky_UIN'] ?: 0);
 
-        return $hiky
+        // offices of the chosen type come after it
+        $others = $hiky
             ? app(MastOficService::class)->parentOptions($this->orgaUin, $hiky, $this->editingUin)
             : collect();
+
+        return collect($primary ? [$primary] : [])
+            ->merge($others)
+            ->values();
     }
 
     #[Computed]
@@ -185,6 +225,7 @@ class BranchOffices extends Page
 
         $this->resetErrorBag();
         $this->editingUin = (string) $o->getKey();
+        $this->originalCloseDate = $o->Ofic_Clos_Dt?->format('Y-m-d');
         $this->form = [
             'Hiky_UIN' => (string) $o->Hiky_UIN,
             'Parn_Ofic_UIN' => (string) $o->Parn_Ofic_UIN,
@@ -213,6 +254,20 @@ class BranchOffices extends Page
         $this->resetForm();
     }
 
+    /** "Closed" button: saves the branch with its close date and marks it Inactive */
+    public function closeOffice(): void
+    {
+        if (blank($this->form['Ofic_Clos_Dt'] ?? null)) {
+            $this->addError('form.Ofic_Clos_Dt', 'Please enter the closing date.');
+
+            return;
+        }
+
+        $this->form['Stau_UIN'] = '100202';
+
+        $this->save();
+    }
+
     public function save(): void
     {
         $this->validate([
@@ -238,11 +293,93 @@ class BranchOffices extends Page
             'form.Stet_UIN' => ['nullable', 'string', 'max:255'],
             'form.Bild_No_Name' => ['nullable', 'string', 'max:255'],
             'form.Ofic_LdLi' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+\-\s()]+$/'],
-            'form.Ofic_Emai' => ['nullable', 'email', 'max:255'],
+            // when entered: valid address with a domain ending such as .com / .in / .co.uk
+            'form.Ofic_Emai' => ['nullable', 'email', 'max:255', 'regex:/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/'],
             'form.Lon' => ['nullable', 'numeric', 'between:-180,180'],
             'form.Lat' => ['nullable', 'numeric', 'between:-90,90'],
             'form.Stau_UIN' => ['required', Rule::in(['100201', '100202'])],
+        ], [
+            // Office type
+            'form.Hiky_UIN.required' => 'Please select an office type.',
+            'form.Hiky_UIN.in' => 'The selected office type is not valid.',
+
+            // Parent office
+            'form.Parn_Ofic_UIN.required' => 'Please select a parent office.',
+            'form.Parn_Ofic_UIN.in' => 'The selected parent office is not valid.',
+
+            // Office code / name
+            'form.Ofic_Code.required' => 'Please enter the office code.',
+            'form.Ofic_Code.max' => 'The office code may not be longer than 20 characters.',
+            'form.Ofic_Code.unique' => 'This office code is already used by another office.',
+            'form.Ofic_Name.required' => 'Please enter the office name.',
+            'form.Ofic_Name.max' => 'The office name may not be longer than 255 characters.',
+
+            // Dates
+            'form.Ofic_Strt_Dt.date' => 'Please enter a valid start date.',
+            'form.Ofic_Clos_Dt.date' => 'Please enter a valid close date.',
+            'form.Ofic_Clos_Dt.after_or_equal' => 'The close date cannot be before the start date.',
+
+            // Address
+            'form.Cutr_UIN.integer' => 'Please select a valid country.',
+            'form.Stat_UIN.integer' => 'Please select a valid state.',
+            'form.Dist_UIN.integer' => 'Please select a valid district.',
+            'form.PinCod_UIN.max' => 'The pincode may not be longer than 20 characters.',
+            'form.Loca_UIN.max' => 'The locality name may not be longer than 255 characters.',
+            'form.Stet_UIN.max' => 'The street name may not be longer than 255 characters.',
+            'form.Bild_No_Name.max' => 'The building no & name may not be longer than 255 characters.',
+
+            // Contact
+            'form.Ofic_LdLi.max' => 'The branch landline no may not be longer than 30 characters.',
+            'form.Ofic_LdLi.regex' => 'The branch landline no may contain only digits, spaces and + - ( ).',
+            'form.Ofic_Emai.email' => 'Please enter a valid branch email address.',
+            'form.Ofic_Emai.regex' => 'Please enter a valid branch email address with a domain, for example name@company.com.',
+            'form.Ofic_Emai.max' => 'The branch email address may not be longer than 255 characters.',
+
+            // Location
+            'form.Lon.numeric' => 'The longitude must be a number.',
+            'form.Lon.between' => 'The longitude must be between -180 and 180.',
+            'form.Lat.numeric' => 'The latitude must be a number.',
+            'form.Lat.between' => 'The latitude must be between -90 and 90.',
+
+            // Status
+            'form.Stau_UIN.required' => 'Please select a status.',
+            'form.Stau_UIN.in' => 'The selected status is not valid.',
+        ], [
+            'form.Hiky_UIN' => 'office type',
+            'form.Parn_Ofic_UIN' => 'parent office',
+            'form.Ofic_Code' => 'office code',
+            'form.Ofic_Name' => 'office name',
+            'form.Ofic_Strt_Dt' => 'start date',
+            'form.Ofic_Clos_Dt' => 'close date',
+            'form.Cutr_UIN' => 'country',
+            'form.Stat_UIN' => 'state',
+            'form.Dist_UIN' => 'district',
+            'form.PinCod_UIN' => 'pincode',
+            'form.Loca_UIN' => 'locality name',
+            'form.Stet_UIN' => 'street name',
+            'form.Bild_No_Name' => 'building no & name',
+            'form.Ofic_LdLi' => 'branch landline no',
+            'form.Ofic_Emai' => 'branch email address',
+            'form.Lon' => 'longitude',
+            'form.Lat' => 'latitude',
+            'form.Stau_UIN' => 'status',
         ]);
+
+        // Only a system administrator can remove the close date or reopen a closed office
+        if ($this->editingUin && ! $this->isSystemAdmin) {
+            $office = $this->findOffice($this->editingUin);
+
+            if (filled($office->Ofic_Clos_Dt)) {
+                $removesCloseDate = blank($this->form['Ofic_Clos_Dt'] ?? null);
+                $reopens = (int) $office->Stau_UIN === 100202 && (string) $this->form['Stau_UIN'] === '100201';
+
+                if ($removesCloseDate || $reopens) {
+                    $this->addError('form.Ofic_Clos_Dt', 'Only a system administrator can remove the close date or reopen this office.');
+
+                    return;
+                }
+            }
+        }
 
         $data = array_map(fn($v) => $v === '' ? null : $v, $this->form);
         $data['Parn_Ofic_UIN'] = (int) ($data['Parn_Ofic_UIN'] ?? 0);
@@ -312,7 +449,7 @@ class BranchOffices extends Page
 
     protected function resetForm(): void
     {
-        $this->reset(['showForm', 'editingUin']);
+        $this->reset(['showForm', 'editingUin', 'originalCloseDate']);
         $this->form = $this->blankForm();
         $this->resetErrorBag();
     }

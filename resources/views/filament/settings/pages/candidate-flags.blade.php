@@ -9,6 +9,8 @@
     </style>
 
     <main class="mt-8" style="position: relative;">
+
+        <h1 class="mb-6 text-left text-2xl font-semibold">Stage flags label</h1>
         {{-- Toolbar --}}
         <div class="mb-6 flex flex-col md:flex-row items-center justify-between gap-3">
 

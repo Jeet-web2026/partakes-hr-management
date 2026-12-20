@@ -1,5 +1,5 @@
 @php
-$inp = 'h-10 w-full rounded-md border border-white/10 bg-transparent px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary';
+$inp = 'h-10 w-full rounded-md border border-white/10 bg-transparent px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50';
 $sel = $inp . ' [&>option]:bg-slate-900';
 $lbl = 'mb-1 block text-sm font-medium';
 $err = 'mt-1 text-xs text-red-400';
@@ -7,6 +7,8 @@ $err = 'mt-1 text-xs text-red-400';
 
 <x-filament-panels::page>
     <main class="mt-8">
+
+        <h1 class="mb-6 text-left text-2xl font-semibold">Branch Information</h1>
 
         <!-- Toolbar -->
         <div class="flex flex-col gap-3 mb-3">
@@ -148,14 +150,22 @@ $err = 'mt-1 text-xs text-red-400';
 
         <!-- Footer -->
         <div class="mt-4 flex items-center justify-between text-xs text-muted-foreground">
-            @php($total = $this->offices->total())
-            <span>Showing {{ $total ? $this->offices->firstItem() : 0 }} to {{ $this->offices->lastItem() ?? 0 }} of {{ $total }} entries</span>
+            <span>
+                @if ($this->offices->total() > 0)
+                Showing {{ $this->offices->firstItem() }} to {{ $this->offices->lastItem() }} of {{ $this->offices->total() }} entries
+                @else
+                Showing 0 to 0 of 0 entries
+                @endif
+            </span>
             <div>{{ $this->offices->links() }}</div>
         </div>
     </main>
 
     {{-- Create / Edit modal --}}
     @if ($showForm)
+    {{-- an office that already has a close date: only a system administrator can remove it or reopen the office --}}
+    @php $lockClosed = filled($originalCloseDate) && ! $this->isSystemAdmin; @endphp
+
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
         wire:keydown.escape.window="closeForm">
         <div class="w-full max-w-5xl overflow-y-auto rounded-xl border border-white/10 bg-card p-5 shadow-xl" style="max-height: 90vh;">
@@ -176,7 +186,7 @@ $err = 'mt-1 text-xs text-red-400';
                     <div class="grid gap-4 sm:grid-cols-2">
 
                         <div>
-                            <label class="{{ $lbl }}">Office Type</label>
+                            <label class="{{ $lbl }}">Office Type <span class="text-red-400">*</span></label>
                             <select wire:model.live="form.Hiky_UIN" class="{{ $sel }}">
                                 <option value="">Select Office Type</option>
                                 @foreach ($this->officeTypes as $type)
@@ -187,11 +197,11 @@ $err = 'mt-1 text-xs text-red-400';
                         </div>
 
                         <div>
-                            <label class="{{ $lbl }}">Parent Office</label>
+                            <label class="{{ $lbl }}">Parent Office <span class="text-red-400">*</span></label>
                             <select wire:model="form.Parn_Ofic_UIN"
                                 wire:key="ofic-parent-{{ $form['Hiky_UIN'] }}"
                                 class="{{ $sel }}">
-                                <option value="0">Primary Office</option>
+                                <option value="">Select Parent Office</option>
                                 @foreach ($this->parentOffices as $p)
                                 <option value="{{ $p->Ofic_UIN }}">{{ $p->Ofic_Name }} ({{ $p->Ofic_Code }})</option>
                                 @endforeach
@@ -206,7 +216,6 @@ $err = 'mt-1 text-xs text-red-400';
                         ['Ofic_Code', 'Office Code', 'text'],
                         ['Ofic_Name', 'Office Name', 'text'],
                         ['Ofic_Strt_Dt', 'Start Date', 'date'],
-                        ['Ofic_Clos_Dt', 'Close Date', 'date'],
                         ] as [$key, $label, $type])
                         <div>
                             <label class="{{ $lbl }}">{{ $label }}</label>
@@ -214,6 +223,16 @@ $err = 'mt-1 text-xs text-red-400';
                             @error('form.' . $key) <p class="{{ $err }}">{{ $message }}</p> @enderror
                         </div>
                         @endforeach
+
+                        {{-- live, so the "Closed" button appears as soon as a close date is entered --}}
+                        <div>
+                            <label class="{{ $lbl }}">Close Date</label>
+                            <input type="date" wire:model.live="form.Ofic_Clos_Dt" @disabled($lockClosed) class="{{ $inp }}">
+                            @if ($lockClosed)
+                            <p class="mt-1 text-xs text-muted-foreground">Only a system administrator can remove the close date or reopen this office.</p>
+                            @endif
+                            @error('form.Ofic_Clos_Dt') <p class="{{ $err }}">{{ $message }}</p> @enderror
+                        </div>
                     </div>
                 </div>
 
@@ -231,6 +250,30 @@ $err = 'mt-1 text-xs text-red-400';
                                 @endforeach
                             </select>
                             @error('form.Cutr_UIN') <p class="{{ $err }}">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div>
+                            <label class="{{ $lbl }}">State</label>
+                            <select wire:model.live="form.Stat_UIN" wire:key="ofic-state-{{ $form['Cutr_UIN'] }}"
+                                @disabled(! $form['Cutr_UIN']) class="{{ $sel }}">
+                                <option value="">Select State</option>
+                                @foreach ($this->states as $uin => $name)
+                                <option value="{{ $uin }}">{{ $name }}</option>
+                                @endforeach
+                            </select>
+                            @error('form.Stat_UIN') <p class="{{ $err }}">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div>
+                            <label class="{{ $lbl }}">District</label>
+                            <select wire:model="form.Dist_UIN" wire:key="ofic-district-{{ $form['Stat_UIN'] }}"
+                                @disabled(! $form['Stat_UIN']) class="{{ $sel }}">
+                                <option value="">Select District</option>
+                                @foreach ($this->districts as $uin => $name)
+                                <option value="{{ $uin }}">{{ $name }}</option>
+                                @endforeach
+                            </select>
+                            @error('form.Dist_UIN') <p class="{{ $err }}">{{ $message }}</p> @enderror
                         </div>
 
                         @foreach ([
@@ -253,8 +296,8 @@ $err = 'mt-1 text-xs text-red-400';
                     <h4 class="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Contact &amp; Location</h4>
                     <div class="grid gap-4 sm:grid-cols-2">
                         @foreach ([
-                        ['Ofic_LdLi', 'Landline No', 'tel'],
-                        ['Ofic_Emai', 'Email Address', 'email'],
+                        ['Ofic_LdLi', 'Branch Landline No', 'tel'],
+                        ['Ofic_Emai', 'Branch Email Address', 'email'],
                         ['Lon', 'Longitude', 'number'],
                         ['Lat', 'Latitude', 'number'],
                         ] as [$key, $label, $type])
@@ -267,7 +310,7 @@ $err = 'mt-1 text-xs text-red-400';
 
                         <div>
                             <label class="{{ $lbl }}">Status</label>
-                            <select wire:model="form.Stau_UIN" class="{{ $sel }}">
+                            <select wire:model="form.Stau_UIN" @disabled($lockClosed) class="{{ $sel }}">
                                 <option value="100201">Active</option>
                                 <option value="100202">Inactive</option>
                             </select>
@@ -276,11 +319,15 @@ $err = 'mt-1 text-xs text-red-400';
                     </div>
                 </div>
 
-                {{-- Actions --}}
+                {{-- Actions: no Cancel; "Closed" shows once a close date is entered --}}
                 <div class="flex justify-end gap-2 pt-2">
-                    <button type="button" wire:click="closeForm"
-                        class="rounded border border-white/10 px-3 py-2 text-sm hover:bg-white/5">Cancel</button>
-                    <button type="submit" wire:loading.attr="disabled" wire:target="save"
+                    @if (filled($form['Ofic_Clos_Dt']) && ! $lockClosed)
+                    <button type="button" wire:click="closeOffice"
+                        wire:confirm="Mark this branch office as closed? Its status will be set to Inactive."
+                        wire:loading.attr="disabled" wire:target="closeOffice,save"
+                        class="rounded bg-red-600 px-3 py-2 text-sm text-white hover:bg-red-700 disabled:opacity-60">Closed</button>
+                    @endif
+                    <button type="submit" wire:loading.attr="disabled" wire:target="save,closeOffice"
                         class="rounded bg-[#3c83f6] px-3 py-2 text-sm text-white hover:bg-[#3c83f6]/90 disabled:opacity-60">Save</button>
                 </div>
             </form>
