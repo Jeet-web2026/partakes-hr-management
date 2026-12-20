@@ -357,7 +357,7 @@ $yesNo = ['1' => 'Yes', '0' => 'No'];
                 <div>
                     <p class="text-sm font-medium text-white">Ready to Submit ?</p>
                     <p class="mt-1 text-xs text-slate-400">Please review your details before submitting your application. Your personal information is stored securely and kept private.</p>
-</div>
+                </div>
 
                 <button type="submit"
                     class="inline-flex shrink-0 items-center justify-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111a2b] disabled:cursor-not-allowed disabled:opacity-60">
@@ -369,6 +369,29 @@ $yesNo = ['1' => 'Yes', '0' => 'No'];
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/4.0.0/jquery.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    @if ($errors->has('Link_UIN'))
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Already Submitted',
+                text: @json($errors->first('Link_UIN')),
+                confirmButtonText: 'OK',
+                allowOutsideClick: false,
+                background: '#111a2b',
+                color: '#f1f5f9',
+                confirmButtonColor: '#2563eb',
+            }).then(() => {
+                // this link has been used, so stop a second attempt
+                const btn = document.querySelector('#application-form button[type="submit"]');
+                if (btn) {
+                    btn.disabled = true;
+                    btn.textContent = 'Already submitted';
+                }
+            });
+        });
+    </script>
+    @endif
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const form = document.getElementById('application-form');
@@ -438,7 +461,7 @@ $yesNo = ['1' => 'Yes', '0' => 'No'];
                 if (storedName) {
                     fileInput.dataset.selectedName = storedName;
                 }
-                fileInput.addEventListener('change', function () {
+                fileInput.addEventListener('change', function() {
                     if (this.files && this.files[0]) {
                         sessionStorage.setItem('applied_bio_data_name', this.files[0].name);
                     } else {

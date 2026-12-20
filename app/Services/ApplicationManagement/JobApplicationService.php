@@ -14,6 +14,7 @@ use App\Models\ShareLink;
 use App\Services\Agreement\AgreementService;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
 
@@ -38,23 +40,46 @@ class JobApplicationService
         $disk = $this->disk();
         $path = $bioData->store(self::UPLOAD_DIRECTORY, $disk);
 
+        if ($path === false) {
+            throw new RuntimeException('The résumé could not be stored.');
+        }
+
         try {
-            $newApplication = HrMastJobAply::create($this->prepare($data) + [
-                'Bio_Data_Path' => $path,
-                'Link_UIN'    => $token,
-                'Orga_UIN' => $orguin,
-                'App_Stus' => 'new'
-            ]);
+            // both writes succeed together or neither is saved
+            return DB::transaction(function () use ($data, $path, $token, $orguin) {
+                $application = HrMastJobAply::create($this->prepare($data) + [
+                    'Bio_Data_Path' => $path,
+                    'Link_UIN'      => $token,
+                    'Orga_UIN'      => $orguin,
+                    'App_Stus'      => 'new',
+                ]);
 
-            ShareLink::where('Link_UIN', $token)->update([
-                'Link_Expy_On' => now()
-            ]);
+                ShareLink::where('Link_UIN', $token)->update([
+                    'Link_Expy_On' => now(),
+                ]);
 
-            return $newApplication;
+                return $application;
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            $this->deleteFileQuietly($disk, $path);
+
+            throw ValidationException::withMessages([
+                'Link_UIN' => 'This link was already used.',
+            ]);
         } catch (Throwable $e) {
-            Storage::disk($disk)->delete($path);
+            $this->deleteFileQuietly($disk, $path);
 
             throw $e;
+        }
+    }
+
+    /** A failed cleanup must never hide the original error. */
+    private function deleteFileQuietly(string $disk, string $path): void
+    {
+        try {
+            Storage::disk($disk)->delete($path);
+        } catch (Throwable $e) {
+            report($e);
         }
     }
 

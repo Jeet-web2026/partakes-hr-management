@@ -20,8 +20,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Throwable;
 
 class JobApplicationManagementController extends Controller
 {
@@ -41,12 +43,22 @@ class JobApplicationManagementController extends Controller
     {
         $validated = $request->safe()->except('Bio_Data_Path');
 
-        $application = $this->applications->create(
-            $validated,
-            $request->file('Bio_Data_Path'),
-            $token,
-            $orguin,
-        );
+        try {
+            $application = $this->applications->create(
+                $validated,
+                $request->file('Bio_Data_Path'),
+                $token,
+                $orguin,
+            );
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()
+                ->withInput()
+                ->with('error', 'We could not submit your application. Please try again.');
+        }
 
         return redirect()
             ->route('job-application.success', [$application->CrOn->format('M j, Y \a\t g:i A')])
