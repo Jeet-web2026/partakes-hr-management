@@ -56,7 +56,10 @@ class InterviewSteps extends Page
     #[Locked]
     public array $editStepUins = [];
 
-    /** Default step names (Intv_Step_Placeholder_Type), display-only. Also defines the row count. */
+    /**
+     * Step names (Intv_Step_Placeholder_Type), display-only. Also defines the row count.
+     * Edit: this stage's saved rows. Add: the current organisation's own steps.
+     */
     #[Locked]
     public array $editPlaceholders = [];
 
@@ -124,6 +127,21 @@ class InterviewSteps extends Page
         $this->resetPage();
     }
 
+    /** Add mode: when the stage dropdown changes, reload the rows for that stage. */
+    public function updatedEditStage($value): void
+    {
+        if (! $this->isAdding) {
+            return;
+        }
+
+        $this->resetErrorBag();
+        $this->loadAddRowsForStage($value ? (string) $value : null);
+
+        if ($value && count($this->editPlaceholders) === 0) {
+            $this->addError('editStage', 'No steps found for this stage.');
+        }
+    }
+
     /** Stau_UIN => Stau_Name, used by the table badge and the modal dropdown. */
     #[Computed]
     public function statusLabels(): array
@@ -161,7 +179,7 @@ class InterviewSteps extends Page
 
     /**
      * Fixed rows for a stage: row index (0-based) => fixed step name.
-     * Empty for normal stages; Offer Accepted => last three rows. Resolved server-side.
+     * Empty for normal stages; Joining & Onboarding => its fixed rows. Resolved server-side.
      */
     public function fixedRowLabels(?string $stageUin): array
     {
@@ -174,18 +192,45 @@ class InterviewSteps extends Page
         return $stage ? MastIntvStepService::fixedStepMap($stage->Stage_Name) : [];
     }
 
-    /** Opens the modal with all 7 default steps, regardless of the selected stage. */
+    /**
+     * Fills placeholders / names / statuses for Add mode from the current organisation's
+     * own steps. Fixed rows are pre-filled with their fixed name and forced Active.
+     */
+    protected function loadAddRowsForStage(?string $stageUin): void
+    {
+        $stage = $stageUin ? $this->stages->firstWhere('Stage_UIN', $stageUin) : null;
+
+        if (! $stage) {
+            $this->editPlaceholders = [];
+            $this->editNames        = [];
+            $this->editStatuses     = [];
+            return;
+        }
+
+        $labels = app(MastIntvStepService::class)
+            ->stepLabelsForOrganisation($this->orgaUin, $stage->Stage_Name);
+        $fixed = MastIntvStepService::fixedStepMap($stage->Stage_Name);
+
+        $this->editPlaceholders = array_values($labels);
+
+        $this->editNames = collect(array_keys($labels))
+            ->map(fn($i) => $fixed[$i] ?? '')
+            ->values()
+            ->all();
+
+        $this->editStatuses = collect(array_keys($labels))
+            ->map(fn($i) => (string) MastIntvStepService::STATUS_ACTIVE)
+            ->values()
+            ->all();
+    }
+
+    /** Opens the modal in Add mode; rows appear once a stage is selected. */
     public function openAdd(): void
     {
         $this->closeEdit();
 
-        $count = count(MastIntvStepService::DEFAULT_STEPS);
-
-        $this->isAdding         = true;
-        $this->statusOptions    = $this->statusLabels;
-        $this->editPlaceholders = MastIntvStepService::DEFAULT_STEPS;
-        $this->editNames        = array_fill(0, $count, '');
-        $this->editStatuses     = array_fill(0, $count, (string) MastIntvStepService::STATUS_ACTIVE);
+        $this->isAdding      = true;
+        $this->statusOptions = $this->statusLabels;
     }
 
     public function openEdit(string $uin): void
@@ -240,8 +285,13 @@ class InterviewSteps extends Page
     {
         $count = count($this->editPlaceholders);
 
-        if ($count === 0) {
+        if (! $this->editStage) {
             $this->addError('editStage', 'Please select a stage.');
+            return;
+        }
+
+        if ($count === 0) {
+            $this->addError('editStage', 'No steps found for this stage.');
             return;
         }
 
@@ -263,7 +313,7 @@ class InterviewSteps extends Page
             'editStatuses.*.in'       => 'Invalid status selected.',
         ]);
 
-        // Fixed rows (Offer Accepted: last three) always use their fixed names, whatever the client sent.
+        // Fixed rows always use their fixed names, whatever the client sent.
         $fixedMap = $this->fixedRowLabels($this->editStage);
 
         // Blank stays blank (placeholder is only a hint, never saved as a name).

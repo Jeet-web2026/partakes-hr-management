@@ -8,6 +8,7 @@ use App\Repositories\Contracts\InterviewStepRepositoryInterface;
 use App\Repositories\Contracts\MastIntvStepRepositoryInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -16,24 +17,11 @@ class MastIntvStepService
     public const STATUS_ACTIVE   = 100201;
     public const STATUS_INACTIVE = 100202;
 
-    public const DEFAULT_STEPS = [
-        'Introduction',
-        'Written / Skill Test 1',
-        'Intimate',
-        'Verbal Interview Round 1',
-        'Verbal Interview Round 2',
-        'Verbal Interview Final Round',
-        'Salary Expectation/Negotiation',
-    ];
+    /** Organisation whose rows in tbl_mast_intv_step act as the template. */
+    public const TEMPLATE_ORGA_UIN = '101';
 
-    /** Offer Accepted shows all 7 steps; the LAST three are these fixed ones (fixed names, always active, not editable). */
+    /** Stage whose named rows are locked (fixed name, always active, not editable). */
     public const OFFER_ACCEPTED_STAGE = 'Joining & Onboarding';
-
-    public const OFFER_ACCEPTED_STEPS = [
-        'Offer letter issued/ acceptance',
-        'Employee document update',
-        'Employee joining & posting',
-    ];
 
     public function __construct(
         protected MastIntvStepRepositoryInterface $steps,
@@ -41,17 +29,56 @@ class MastIntvStepService
     ) {}
 
     /* ---------------------------------------------------------------------
-     | Fixed-stage helpers
+     | Template helpers (read live from org 101, no cache)
      * ------------------------------------------------------------------- */
 
+
+    public function stepLabelsForOrganisation(string $orgaUin, ?string $stageName): array
+    {
+        $rows = MastIntvStep::query()
+            ->with('stage')
+            ->where('Orga_UIN', $orgaUin)
+            ->whereNull('Del_By')
+            ->orderBy('Intv_Step_Numb')
+            ->get()
+            ->reject(fn($s) => self::isFixedStageName($s->stage?->Stage_Name)); // fixed stage's rows differ, skip
+
+        $sourceStage = $rows->first()?->Intv_Stage;
+
+        $labels = $rows
+            ->where('Intv_Stage', $sourceStage)
+            ->mapWithKeys(fn($s) => [((int) $s->Intv_Step_Numb) - 1 => $s->Intv_Step_Placeholder_Type])
+            ->all();
+
+        if (empty($labels)) {
+            $labels = self::stepLabelsForStage($stageName); // org 101 fallback
+        }
+
+        return array_replace($labels, self::fixedStepMap($stageName));
+    }
     public static function isFixedStageName(?string $name): bool
     {
         return mb_strtolower(trim((string) $name)) === mb_strtolower(self::OFFER_ACCEPTED_STAGE);
     }
 
+    /** Org 101's step rows for a stage name, ordered by step number. */
+    protected static function templateRowsForStage(?string $stageName): SupportCollection
+    {
+        $wanted = mb_strtolower(trim((string) $stageName));
+
+        return MastIntvStep::query()
+            ->with('stage')
+            ->where('Orga_UIN', self::TEMPLATE_ORGA_UIN)
+            ->whereNull('Del_By')
+            ->orderBy('Intv_Step_Numb')
+            ->get()
+            ->filter(fn($s) => mb_strtolower(trim((string) $s->stage?->Stage_Name)) === $wanted)
+            ->values();
+    }
+
     /**
      * Fixed rows for a stage: row index (0-based) => fixed step name.
-     * Offer Accepted: the last three of the 7 steps. Other stages: none.
+     * Only the Offer Accepted stage has fixed rows (template rows that carry a name).
      */
     public static function fixedStepMap(?string $stageName): array
     {
@@ -59,18 +86,18 @@ class MastIntvStepService
             return [];
         }
 
-        $start = count(self::DEFAULT_STEPS) - count(self::OFFER_ACCEPTED_STEPS);
-
-        return array_combine(
-            range($start, count(self::DEFAULT_STEPS) - 1),
-            self::OFFER_ACCEPTED_STEPS
-        );
+        return self::templateRowsForStage($stageName)
+            ->filter(fn($s) => filled($s->Intv_Step_Name))
+            ->mapWithKeys(fn($s) => [((int) $s->Intv_Step_Numb) - 1 => $s->Intv_Step_Placeholder_Type])
+            ->all();
     }
 
-    /** Step labels (placeholders) for a stage: always 7; fixed rows carry their fixed name. */
+    /** Step labels (placeholders) for a stage, row index (0-based) => label. */
     public static function stepLabelsForStage(?string $stageName): array
     {
-        return array_replace(self::DEFAULT_STEPS, self::fixedStepMap($stageName));
+        return self::templateRowsForStage($stageName)
+            ->mapWithKeys(fn($s) => [((int) $s->Intv_Step_Numb) - 1 => $s->Intv_Step_Placeholder_Type])
+            ->all();
     }
 
     /* ---------------------------------------------------------------------
@@ -88,33 +115,90 @@ class MastIntvStepService
     }
 
     /* ---------------------------------------------------------------------
-     | Creation
+     | Creation / sync
      * ------------------------------------------------------------------- */
 
     public function ensureDefaultStepsQueued(string $orgaUin, string $userId): void
     {
-        if ($this->steps->existsForOrganisation($orgaUin)) {
+        // Always dispatch: the job creates missing rows and refreshes existing ones from org 101.
+        if ($orgaUin === self::TEMPLATE_ORGA_UIN) {
             return;
         }
 
         CreateDefaultInterviewStepsJob::dispatch($orgaUin, $userId);
     }
 
+    /**
+     * Sync this organisation's steps with org 101:
+     *  - missing rows are created (stage remapped by Stage_Name, Cr_By/Mo_By = logged-in user)
+     *  - existing rows get the template's placeholder; fixed rows also get the template's name/status
+     *  - user-edited name/status on editable rows are left untouched
+     */
     public function createDefaultSteps(string $orgaUin, string $userId): void
     {
-        $allStages = $this->stageInterface->getActive($orgaUin);
-        $stages = $allStages->where('Stage_Name', 'Manpower Requisition')->values();
+        if ($orgaUin === self::TEMPLATE_ORGA_UIN) {
+            return;
+        }
 
-        DB::transaction(function () use ($orgaUin, $userId, $stages) {
-            foreach ($stages as $index => $stage) {
-                $number = $index + 1;
+        // template stage id => lower-cased stage name
+        $templateStages = $this->stageInterface->getActive(self::TEMPLATE_ORGA_UIN)
+            ->mapWithKeys(fn($s) => [(string) $s->getKey() => mb_strtolower(trim($s->Stage_Name))]);
 
-                if ($this->steps->findByOrganisationAndNumber($orgaUin, $number)) {
-                    continue;
+        // this organisation's stages keyed by lower-cased stage name
+        $orgStages = $this->stageInterface->getActive($orgaUin)
+            ->keyBy(fn($s) => mb_strtolower(trim($s->Stage_Name)));
+
+        $templateRows = MastIntvStep::query()
+            ->where('Orga_UIN', self::TEMPLATE_ORGA_UIN)
+            ->whereNull('Del_By')
+            ->orderBy('Intv_Step_Numb')
+            ->get()
+            ->groupBy(fn($r) => (string) $r->Intv_Stage);
+
+        DB::transaction(function () use ($orgaUin, $userId, $templateStages, $orgStages, $templateRows) {
+            foreach ($templateRows as $templateStageId => $rows) {
+                $stageName = $templateStages[(string) $templateStageId] ?? null;
+                $orgStage  = $stageName ? $orgStages->get($stageName) : null;
+
+                if (! $orgStage) {
+                    continue; // this organisation has no matching stage
                 }
 
-                // Defaults are created inactive (as before); Offer Accepted is always active.
-                $this->createStepsForStage($orgaUin, $userId, $stage, [], [], self::STATUS_INACTIVE);
+                foreach ($rows as $row) {
+                    $existing = MastIntvStep::query()
+                        ->where('Orga_UIN', $orgaUin)
+                        ->where('Intv_Stage', $orgStage->getKey())
+                        ->where('Intv_Step_Numb', $row->Intv_Step_Numb)
+                        ->first();
+
+                    $isFixed = filled($row->Intv_Step_Name);
+
+                    if (! $existing) {
+                        $this->steps->create([
+                            'Intv_Step_Numb'             => $row->Intv_Step_Numb,
+                            'Intv_Step_Name'             => $row->Intv_Step_Name,
+                            'Intv_Step_Placeholder_Type' => $row->Intv_Step_Placeholder_Type,
+                            'Intv_Step_Stau'             => $row->Intv_Step_Stau,
+                            'Orga_UIN'                   => $orgaUin,
+                            'Cr_By'                      => $userId,
+                            'Mo_By'                      => $userId,
+                            'Intv_Stage'                 => $orgStage->getKey(),
+                        ]);
+
+                        continue;
+                    }
+
+                    $changes = ['Intv_Step_Placeholder_Type' => $row->Intv_Step_Placeholder_Type];
+
+                    if ($isFixed) {
+                        $changes['Intv_Step_Name'] = $row->Intv_Step_Name;
+                        $changes['Intv_Step_Stau'] = $row->Intv_Step_Stau;
+                    }
+
+                    $changes['Mo_By'] = $userId;
+
+                    $this->steps->update($existing, $changes);
+                }
             }
         });
 
@@ -124,10 +208,11 @@ class MastIntvStepService
     }
 
     /**
-     * Create all step rows for one stage.
+     * Create all step rows for one stage (used by the "Add" flow).
      *
-     * Always 7 steps. Names/statuses come from the given arrays, except fixed rows
-     * (Offer Accepted: last three) whose names and status are forced (client input ignored).
+     * Labels come from org 101's template rows for this stage. Names/statuses come
+     * from the given arrays, except fixed rows (Offer Accepted) whose names and
+     * status are forced from the template (client input ignored).
      */
     public function createStepsForStage(
         string $orgaUin,
@@ -138,8 +223,8 @@ class MastIntvStepService
         int|string $defaultStatus = self::STATUS_ACTIVE
     ): void {
         $fixedMap = self::fixedStepMap($stage->Stage_Name);
-        $labels   = self::stepLabelsForStage($stage->Stage_Name);
-
+        $labels   = $this->stepLabelsForOrganisation($orgaUin, $stage->Stage_Name);
+        
         DB::transaction(function () use ($orgaUin, $userId, $stage, $fixedMap, $labels, $names, $statuses, $defaultStatus) {
             foreach ($labels as $i => $label) {
                 $isFixed = array_key_exists($i, $fixedMap);
