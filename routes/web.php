@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AgreementNameController;
+use App\Http\Controllers\CompanySwitchController;
 use App\Http\Controllers\DashboardManagementController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\HomeController;
@@ -109,6 +110,8 @@ Route::get('/go/settings', function () {
         'tab'  => 'subscription',
     ]));
 })->middleware('web')->name('go.settings');
+
+Route::post('/company/switch', CompanySwitchController::class)->name('company.switch');
 
 Route::fallback(function () {
     return redirect()->route('home');
