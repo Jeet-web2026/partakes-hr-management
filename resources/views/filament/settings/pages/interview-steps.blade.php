@@ -280,8 +280,8 @@
             <button
                 type="button"
                 wire:click="openAdd"
-                @disabled($this->addableStages->isEmpty())
-                title="{{ $this->addableStages->isEmpty() ? 'All active stages already have interview steps' : 'Add interview steps' }}"
+                @disabled($this->activeStages->isEmpty())
+                title="{{ $this->activeStages->isEmpty() ? 'No active stages' : 'Add interview steps' }}"
                 class="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-[#3c83f6] px-4 text-sm font-medium text-white transition hover:bg-[#3c83f6]/90 disabled:cursor-not-allowed disabled:opacity-50">
                 <i class="bi bi-plus-lg"></i>
                 <span>Add</span>
@@ -403,14 +403,13 @@
 
         <!-- Footer (HIDDEN) -->
         <div class="mt-4 flex items-center justify-between text-xs text-muted-foreground hidden">
-            @php($total = $this->steps->count())
+            @php $total = $this->steps->count(); @endphp
             <span id="entriesLabel">Showing {{ $total ? 1 : 0 }} to {{ $total }} of {{ $total }} entries</span>
             <div id="pagination" class="hidden items-center gap-1"></div>
-            @endphp
         </div>
     </main>
 
-    {{-- Add / Edit modal (same modal; always shows all 7 steps; stage selectable only when adding) --}}
+    {{-- Add / Edit modal (same modal; stage selectable only when adding) --}}
     @if ($editingUin || $isAdding)
     @php $fixedMap = $this->fixedRowLabels($editStage); @endphp
 
@@ -436,23 +435,15 @@
                     <label class="mb-1 block text-sm font-medium">Stage</label>
 
                     <select
+                        wire:key="stage-select-{{ $isAdding ? 'add' : 'edit' }}"
                         wire:model{{ $isAdding ? '.live' : '' }}="editStage"
                         @disabled(! $isAdding)
                         class="h-10 w-full rounded-md border border-white/10 bg-transparent px-3 text-sm text-white focus:outline-none {{ $isAdding ? '' : 'cursor-not-allowed opacity-70' }}">
-                        @if ($isAdding)
-                        <option value="" class="bg-slate-800">Select stage</option>
-                        @foreach ($this->addableStages as $stage)
+                        @foreach ($isAdding ? $this->activeStages : $this->stages as $stage)
                         <option value="{{ $stage->Stage_UIN }}" class="bg-slate-800">
                             {{ $stage->Stage_Name }}
                         </option>
                         @endforeach
-                        @else
-                        @foreach ($this->stages as $stage)
-                        <option value="{{ $stage->Stage_UIN }}" class="bg-slate-800">
-                            {{ $stage->Stage_Name }}
-                        </option>
-                        @endforeach
-                        @endif
                     </select>
 
                     @error('editStage')
@@ -460,7 +451,7 @@
                     @enderror
                 </div>
 
-                {{-- Steps (scrollable) - always all 7 rows --}}
+                {{-- Steps (scrollable) --}}
                 <div class="h-[300px] overflow-y-auto pr-1">
                     <p class="mb-2 text-sm font-medium">Steps</p>
 
@@ -474,7 +465,7 @@
                         @foreach ($editPlaceholders as $i => $placeholder)
                         @php $rowFixed = array_key_exists($i, $fixedMap); @endphp
 
-                        <div wire:key="step-row-{{ $i }}-{{ $rowFixed ? 'fixed' : 'free' }}" class="flex items-start gap-3">
+                        <div wire:key="step-row-{{ $editStage }}-{{ $i }}-{{ $rowFixed ? 'fixed' : 'free' }}" class="flex items-start gap-3">
 
                             @if ($rowFixed)
                             {{-- Fixed row: static name + Active, nothing bound --}}
@@ -539,7 +530,7 @@
                         wire:loading.attr="disabled"
                         wire:target="save"
                         class="rounded bg-[#3c83f6] px-3 py-2 text-sm text-white hover:bg-[#3c83f6]/90 disabled:opacity-60">
-                        {{ $isAdding ? 'Add' : 'Save' }}
+                        {{ $isAdding && empty($editStepUins) ? 'Add' : 'Save' }}
                     </button>
                 </div>
             </form>

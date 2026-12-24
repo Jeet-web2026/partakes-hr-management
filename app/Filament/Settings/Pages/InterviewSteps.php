@@ -52,13 +52,13 @@ class InterviewSteps extends Page
     #[Locked]
     public bool $isAdding = false;
 
-    /** Intv_Step_UINs being edited, in display order; locked so the client can't change them. */
+    /** Intv_Step_UINs of the saved rows shown in the modal; empty when the stage has no steps yet. */
     #[Locked]
     public array $editStepUins = [];
 
     /**
      * Step names (Intv_Step_Placeholder_Type), display-only. Also defines the row count.
-     * Edit: this stage's saved rows. Add: the current organisation's own steps.
+     * Saved stage: its saved rows. New stage: the current organisation's own steps.
      */
     #[Locked]
     public array $editPlaceholders = [];
@@ -161,19 +161,12 @@ class InterviewSteps extends Page
             ->get();
     }
 
-    /** Active stages that don't have any steps yet (the only ones that can be added). */
+    /** All active stages of this organisation. */
     #[Computed]
-    public function addableStages(): Collection
+    public function activeStages(): Collection
     {
-        $used = MastIntvStep::query()
-            ->where('Orga_UIN', $this->orgaUin)
-            ->pluck('Intv_Stage')
-            ->map(fn($v) => (string) $v)
-            ->unique();
-
         return $this->stages
-            ->filter(fn($stage) => (int) $stage->Stage_Status === MastIntvStepService::STATUS_ACTIVE
-                && ! $used->contains((string) $stage->Stage_UIN))
+            ->filter(fn($stage) => (int) $stage->Stage_Status === MastIntvStepService::STATUS_ACTIVE)
             ->values();
     }
 
@@ -193,17 +186,31 @@ class InterviewSteps extends Page
     }
 
     /**
-     * Fills placeholders / names / statuses for Add mode from the current organisation's
-     * own steps. Fixed rows are pre-filled with their fixed name and forced Active.
+     * Fills the modal rows for the selected stage in Add mode.
+     * A stage that already has steps loads its saved rows; otherwise the rows come from
+     * the organisation's step labels, with fixed rows pre-filled and everything Active.
      */
     protected function loadAddRowsForStage(?string $stageUin): void
     {
+        $this->editStepUins     = [];
+        $this->editPlaceholders = [];
+        $this->editNames        = [];
+        $this->editStatuses     = [];
+
         $stage = $stageUin ? $this->stages->firstWhere('Stage_UIN', $stageUin) : null;
 
         if (! $stage) {
-            $this->editPlaceholders = [];
-            $this->editNames        = [];
-            $this->editStatuses     = [];
+            return;
+        }
+
+        $rows = MastIntvStep::query()
+            ->where('Orga_UIN', $this->orgaUin)
+            ->where('Intv_Stage', $stageUin)
+            ->orderBy('Intv_Step_Numb')
+            ->get();
+
+        if ($rows->isNotEmpty()) {
+            $this->fillFromRows($rows);
             return;
         }
 
@@ -224,28 +231,9 @@ class InterviewSteps extends Page
             ->all();
     }
 
-    /** Opens the modal in Add mode; rows appear once a stage is selected. */
-    public function openAdd(): void
+    /** Fills the modal from saved rows (one DB row per step, in step order). */
+    protected function fillFromRows(Collection $rows): void
     {
-        $this->closeEdit();
-
-        $this->isAdding      = true;
-        $this->statusOptions = $this->statusLabels;
-    }
-
-    public function openEdit(string $uin): void
-    {
-        $clicked = $this->findStep($uin);
-
-        // One DB row per step in this stage, in step order.
-        $rows = MastIntvStep::query()
-            ->where('Intv_Stage', $clicked->Intv_Stage)
-            ->orderBy('Intv_Step_Numb')
-            ->get();
-
-        $this->isAdding         = false;
-        $this->editingUin       = (string) $clicked->getKey();
-        $this->editStage        = $clicked->Intv_Stage !== null ? (string) $clicked->Intv_Stage : null;
         $this->editStepUins     = $rows->pluck('Intv_Step_UIN')->map(fn($v) => (string) $v)->values()->all();
         $this->editPlaceholders = $rows->pluck('Intv_Step_Placeholder_Type')->values()->all();
 
@@ -259,6 +247,39 @@ class InterviewSteps extends Page
             ->map(fn($row) => (string) $row->Intv_Step_Stau)
             ->values()
             ->all();
+    }
+
+    /** Opens the modal in Add mode with the first active stage selected. */
+    public function openAdd(): void
+    {
+        $this->closeEdit();
+
+        $this->isAdding      = true;
+        $this->statusOptions = $this->statusLabels;
+
+        $first = $this->activeStages->first();
+
+        if ($first) {
+            $this->editStage = (string) $first->Stage_UIN;
+            $this->updatedEditStage($this->editStage);
+        }
+    }
+
+    public function openEdit(string $uin): void
+    {
+        $clicked = $this->findStep($uin);
+
+        $rows = MastIntvStep::query()
+            ->where('Orga_UIN', $this->orgaUin)
+            ->where('Intv_Stage', $clicked->Intv_Stage)
+            ->orderBy('Intv_Step_Numb')
+            ->get();
+
+        $this->isAdding   = false;
+        $this->editingUin = (string) $clicked->getKey();
+        $this->editStage  = $clicked->Intv_Stage !== null ? (string) $clicked->Intv_Stage : null;
+
+        $this->fillFromRows($rows);
 
         $this->statusOptions = $this->statusLabels;
 
@@ -295,9 +316,9 @@ class InterviewSteps extends Page
             return;
         }
 
-        // Add: stage must be one of the addable stages. Edit: stage must belong to this org.
+        // Add: stage must be an active stage. Edit: stage must belong to this org.
         $stageRule = $this->isAdding
-            ? Rule::in($this->addableStages->pluck('Stage_UIN')->map(fn($v) => (string) $v)->all())
+            ? Rule::in($this->activeStages->pluck('Stage_UIN')->map(fn($v) => (string) $v)->all())
             : Rule::exists('tbl_mast_intv_stage', 'Stage_UIN')->where('Orga_UIN', $this->orgaUin);
 
         $this->validate([
@@ -328,10 +349,11 @@ class InterviewSteps extends Page
             return;
         }
 
-        $wasAdding = $this->isAdding;
+        // Saved rows present means update, even when opened from the Add button.
+        $isUpdate = $this->editStepUins !== [];
 
         try {
-            if ($wasAdding) {
+            if (! $isUpdate) {
                 app(MastIntvStepService::class)->addForStage(
                     $this->orgaUin,
                     $this->userUin,
@@ -341,6 +363,7 @@ class InterviewSteps extends Page
                 );
             } else {
                 $rows = MastIntvStep::query()
+                    ->where('Orga_UIN', $this->orgaUin)
                     ->whereIn('Intv_Step_UIN', $this->editStepUins)
                     ->get()
                     ->keyBy(fn($row) => (string) $row->Intv_Step_UIN);
@@ -381,12 +404,12 @@ class InterviewSteps extends Page
             return;
         }
 
-        unset($this->steps, $this->addableStages);
+        unset($this->steps);
         $this->closeEdit();
 
-        session()->now('success', $wasAdding
-            ? 'Interview steps added successfully.'
-            : 'Interview step updated successfully.');
+        session()->now('success', $isUpdate
+            ? 'Interview step updated successfully.'
+            : 'Interview steps added successfully.');
     }
 
     protected function findStep(string $uin)
