@@ -1,10 +1,30 @@
 @props([
-'companyInformation' => '',
-'userData' => '',
+'companyInformation' => null,
+'userData' => null,
 'backurl' => '',
 'title' => '',
 'backurlforSettings' => ''
 ])
+
+@php
+$userUin = session('partaker_user_uin');
+$selectedUin = session('selected_orga_uin');
+
+$current = null;
+
+if ($userUin && $selectedUin) {
+    $current = app(\App\Services\AgreementService::class)
+        ->getCompanyInformation($userUin)
+        ->first(fn ($info) => (string) $info->Orga_UIN === (string) $selectedUin);
+}
+
+$orgaName = $current?->organisation?->Orga_Name
+    ?? (is_object($companyInformation) ? ($companyInformation->Orga_Name ?? null) : null);
+
+$userName = session('partaker_user_data.User_Name')
+    ?? data_get($userData, 'data.0.User_Name', '');
+@endphp
+
 <header class="border-b border-white/10 bg-white/[0.03]">
     <div class="mx-auto flex flex-wrap gap-3 max-w-5xl items-center justify-between px-6 py-4 relative">
         <div class="flex flex-wrap gap-2 items-start">
@@ -16,17 +36,15 @@
                         class="cursor-pointer lg:block text-2xl ri-menu-line"></i>
                 </button>
                 <div id="companyMenu" class="hidden absolute lg:right-0  lg:right-auto mt-2 w-56 rounded-md border border-white/10 bg-card shadow-xl z-30 py-1">
-                    <div class="px-3 py-1.5 text-xs font-semibold text-muted-foreground">Switch company</div>
+                    <div class="px-3 py-1.5 text-xs font-semibold text-muted-foreground">Current company</div>
                     <div class="border-t border-white/10 my-1"></div>
-                    <!-- Companies -->
-                    <button
-                        data-company="{{ $companyInformation->Orga_Name }}"
-                        data-company-id="{{ $companyInformation->Orga_UIN }}"
-                        class="company-item flex w-full items-center justify-between px-3 py-1.5 text-sm hover:bg-white/5">
-                        <span>{{ $companyInformation->Orga_Name }}</span>
+
+                    @if ($orgaName)
+                    <div class="flex w-full items-center justify-between px-3 py-1.5 text-sm">
+                        <span>{{ $orgaName }}</span>
 
                         <svg
-                            class="check-icon"
+                            class="check-icon text-primary"
                             xmlns="http://www.w3.org/2000/svg"
                             width="16"
                             height="16"
@@ -38,13 +56,16 @@
                             stroke-linejoin="round">
                             <polyline points="20 6 9 17 4 12" />
                         </svg>
-                    </button>
+                    </div>
+                    @else
+                    <p class="px-3 py-1.5 text-sm text-muted-foreground">No Company Details found.</p>
+                    @endif
                 </div>
             </div>
 
             <div>
-                <div class="text-lg font-semibold" id="companyName">{{ $companyInformation->Orga_Name }}</div>
-                <p class="text-xs text-muted-foreground">{{ $userData['data'][0]['User_Name'] ?? '' }}</p>
+                <div class="text-lg font-semibold" id="companyName">{{ $orgaName ?? 'No Company' }}</div>
+                <p class="text-xs text-muted-foreground">{{ $userName }}</p>
             </div>
         </div>
 
@@ -54,7 +75,7 @@
             <div class="flex flex-col items-end gap-2 bg-card order-first lg:order-none">
                 <div class="text-xl font-semibold lg:absolute lg:left-[45%] hidden">Agreements</div>
 
-                <!-- Company switcher -->
+                <!-- Settings menu -->
                 <div class="relative flex flex-row items-center" data-menu-wrapper>
                     <button
                         type="button"
@@ -74,13 +95,11 @@
                             Dashboard
                         </a>
 
-
                         <a href="{{ $backurlforSettings }}"
                             class="flex items-center gap-2 px-3 py-2 text-sm text-white/80 hover:text-white hover:bg-white/10 transition">
                             <i class="ri-home-9-line"></i>
                             Home
                         </a>
-
 
                         <button type="button"
                             onclick="document.getElementById('settingsChooser').showModal()"
