@@ -25,7 +25,7 @@ RUN npm run build
 FROM base
 COPY --from=vendor /app /app
 COPY --from=assets /app/public/build /app/public/build
-COPY docker/entrypoint.sh /usr/local/bin/entrypoint
+COPY entrypoint.sh /usr/local/bin/entrypoint
 RUN sed -i 's/\r$//' /usr/local/bin/entrypoint && chmod +x /usr/local/bin/entrypoint
 EXPOSE 10000
 CMD ["entrypoint"]
