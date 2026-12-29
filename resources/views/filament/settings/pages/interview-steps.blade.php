@@ -9,6 +9,7 @@
     </style>
 
     <main class="mt-8">
+        <h1 class="text-left text-2xl font-semibold">Recruitment Steps</h1>
         <!-- Toolbar -->
         <div>
             <div class="flex flex-col gap-3">
@@ -17,147 +18,31 @@
                 <div class="flex items-center justify-between gap-3">
 
                     {{-- Left side --}}
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-3 my-3">
 
-                        {{-- Rows (HIDDEN: only 7 fixed steps) --}}
-                        <div class="hidden items-center gap-2">
-                            <span class="hidden sm:inline text-sm text-muted-foreground">
-                                Rows
-                            </span>
+                        {{-- Rows --}}
+                        <div class="flex hidden items-center gap-2">
+                            <span class="hidden text-sm text-muted-foreground">Rows</span>
 
                             <select
-                                id="perPageSelect"
-                                class="h-9 w-[70px] sm:w-[90px] rounded-md border border-white/10 bg-transparent px-2 text-sm text-white focus:outline-none">
+                                wire:model.live="perPage"
+                                aria-label="Rows per page"
+                                class="h-10 w-[90px] rounded-md border border-white/10 bg-transparent px-3 text-sm text-white focus:outline-none focus:ring-1 focus:ring-primary">
                                 <option value="50" class="bg-slate-800">50</option>
-                                <option value="100" class="bg-slate-800" selected>100</option>
+                                <option value="100" class="bg-slate-800">100</option>
                                 <option value="250" class="bg-slate-800">250</option>
                             </select>
                         </div>
 
-                        {{-- Filter (HIDDEN) --}}
-                        <div class="hidden relative" data-menu>
+                        {{-- Search --}}
+                        <div class="relative hidden">
+                            <i class="bi bi-search absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"></i>
 
-                            <button
-                                type="button"
-                                data-menu-toggle="calMenuForFilter"
-                                aria-label="Filter by date"
-                                title="Filter by date"
-                                class="hidden h-9 w-9 sm:w-auto sm:px-3 items-center justify-center gap-2 rounded-md border border-white/10 hover:bg-white/5 transition">
-                                <i class="bi bi-funnel text-base"></i>
-
-                                <span class="hidden sm:inline text-sm">
-                                    Filter by date
-                                </span>
-                            </button>
-
-                            {{-- Filter Dropdown --}}
-                            <div
-                                id="calMenuForFilter"
-                                class="hidden absolute right-0 left-[-50px] mt-2 w-[calc(100vw-2rem)] max-w-80 rounded-md border border-white/10 bg-card shadow-xl z-50">
-
-                                <div class="p-4">
-
-                                    <div class="flex items-center justify-between mb-3">
-                                        <label class="text-sm font-medium">
-                                            Select Period
-                                        </label>
-
-                                        <button
-                                            id="closeDateRange"
-                                            type="button"
-                                            class="h-8 w-8 rounded-full hover:bg-white/10 flex items-center justify-center">
-                                            <i class="bi bi-x-lg"></i>
-                                        </button>
-                                    </div>
-
-                                    {{-- Date type --}}
-                                    <div class="flex flex-col sm:flex-row gap-2 sm:gap-4 mb-3 text-sm">
-                                        <label class="flex items-center gap-1.5 cursor-pointer">
-                                            <input
-                                                type="radio"
-                                                name="dateFilterType"
-                                                value="agreement_date"
-                                                checked
-                                                class="accent-blue-600">
-                                            Agreement Date
-                                        </label>
-
-                                        <label class="flex items-center gap-1.5 cursor-pointer">
-                                            <input
-                                                type="radio"
-                                                name="dateFilterType"
-                                                value="expiry_date"
-                                                class="accent-blue-600">
-                                            Expiry Date
-                                        </label>
-                                    </div>
-
-                                    <input
-                                        id="agreementDateRange"
-                                        class="w-full rounded border border-white/10 bg-transparent px-3 py-2 text-sm"
-                                        placeholder="Select Date Range">
-
-                                    <div class="flex justify-end gap-2 mt-4">
-                                        <button
-                                            id="clearDate"
-                                            type="button"
-                                            class="px-3 py-2 rounded border border-white/10 text-sm hover:bg-white/5">
-                                            Clear
-                                        </button>
-
-                                        <button
-                                            id="applyDate"
-                                            type="button"
-                                            class="px-3 py-2 rounded bg-blue-600 text-white text-sm hover:bg-blue-700">
-                                            Apply
-                                        </button>
-                                    </div>
-
-                                </div>
-
-                            </div>
-
-                        </div>
-
-
-                        {{-- Search (HIDDEN) --}}
-                        <div class="relative hidden" data-menu>
-
-                            <button
-                                id="searchToggle"
-                                type="button"
-                                data-menu-toggle="searchMenu"
-                                aria-label="Search"
-                                title="Search"
-                                class="h-9 w-9 items-center justify-center rounded-md border border-white/10 hover:bg-white/5 transition">
-                                <i class="bi bi-search"></i>
-                            </button>
-
-                            {{-- Desktop Search --}}
-                            <div class="relative hidden">
-
-                                <svg
-                                    class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2">
-                                    <circle cx="11" cy="11" r="8" />
-                                    <path d="m21 21-4.3-4.3" />
-                                </svg>
-
-                                <input
-                                    id="searchInputDesktop"
-                                    type="text"
-                                    wire:model.live.debounce.300ms="search"
-                                    placeholder="Search step name…"
-                                    class="h-9 w-[250px] lg:w-[350px] rounded-md border border-white/10 bg-transparent pl-9 pr-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary">
-
-                            </div>
-
+                            <input
+                                type="text"
+                                wire:model.live.debounce.300ms="search"
+                                placeholder="Search step name…"
+                                class="h-10 w-[200px] sm:w-[250px] lg:w-[350px] rounded-md border border-white/10 bg-transparent pl-9 pr-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary">
                         </div>
 
                     </div>
@@ -276,18 +161,32 @@
         </div>
 
         {{-- Add + Feedback --}}
-        <div class="mb-3 flex items-end justify-end gap-2">
-            <button
-                type="button"
-                wire:click="openAdd"
-                @disabled($this->activeStages->isEmpty())
-                title="{{ $this->activeStages->isEmpty() ? 'No active stages' : 'Add interview steps' }}"
-                class="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-[#3c83f6] px-4 text-sm font-medium text-white transition hover:bg-[#3c83f6]/90 disabled:cursor-not-allowed disabled:opacity-50">
-                <i class="bi bi-plus-lg"></i>
-                <span>Add</span>
-            </button>
+        <div class="mb-3 flex items-end justify-between">
+            <div class="flex items-center gap-2">
+                <span class="hidden sm:inline text-sm text-muted-foreground">Rows</span>
 
-            <x-feedback-button page="10000014" />
+                <select
+                    wire:model.live="perPage"
+                    aria-label="Rows per page"
+                    class="h-10 w-[90px] rounded-md border border-white/10 bg-transparent px-3 text-sm text-white focus:outline-none focus:ring-1 focus:ring-primary">
+                    <option value="50" class="bg-slate-800">50</option>
+                    <option value="100" class="bg-slate-800">100</option>
+                    <option value="250" class="bg-slate-800">250</option>
+                </select>
+            </div>
+            <div class="flex flex-row gap-2">
+                <button
+                    type="button"
+                    wire:click="openAdd"
+                    @disabled($this->activeStages->isEmpty())
+                    title="{{ $this->activeStages->isEmpty() ? 'No active stages' : 'Add interview steps' }}"
+                    class="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-[#3c83f6] px-4 text-sm font-medium text-white transition hover:bg-[#3c83f6]/90 disabled:cursor-not-allowed disabled:opacity-50">
+                    <i class="bi bi-plus-lg"></i>
+                    <span>Add</span>
+                </button>
+
+                <x-feedback-button page="10000014" />
+            </div>
         </div>
 
         <!-- Table (visible on all screen sizes) -->
@@ -296,8 +195,21 @@
                 <thead>
                     <tr class="border-b border-white/10 bg-white/[0.04] text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         <th class="px-5 py-3">Step</th>
-                        <th class="px-5 py-3">Step Name</th>
-                        <th class="px-5 py-3">Stage Name</th>
+
+                        @foreach (['name' => 'Step Name', 'stage' => 'Stage Name'] as $field => $label)
+                        @php $sorted = $sortField === $field; @endphp
+                        <th class="px-5 py-3"
+                            aria-sort="{{ $sorted ? ($sortDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}">
+                            <button
+                                type="button"
+                                wire:click="sortBy('{{ $field }}')"
+                                class="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold uppercase tracking-wider hover:text-white {{ $sorted ? 'text-white' : '' }}">
+                                {{ $label }}
+                                <i class="bi {{ $sorted ? ($sortDirection === 'asc' ? 'bi-arrow-up' : 'bi-arrow-down') : 'bi-arrow-down-up opacity-40' }}"></i>
+                            </button>
+                        </th>
+                        @endforeach
+
                         <th class="px-5 py-3">Status</th>
                         <th class="px-5 py-3 text-right">Action</th>
                     </tr>

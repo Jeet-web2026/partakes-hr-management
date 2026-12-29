@@ -32,9 +32,19 @@ class InterviewSteps extends Page
 
     protected string $view = 'filament.settings.pages.interview-steps';
 
-    private const PER_PAGE_OPTIONS = [5, 10, 25, 50];
+    private const PER_PAGE_OPTIONS = [50, 100, 250];
 
-    public int|string $perPage = 10;
+    private const SORTABLE_FIELDS = ['stage', 'name'];
+
+    public int|string $perPage = 100;
+
+    /** Column the table is sorted by: 'stage' or 'name'. */
+    #[Locked]
+    public string $sortField = 'stage';
+
+    /** 'asc' or 'desc'. */
+    #[Locked]
+    public string $sortDirection = 'asc';
 
     /** Selected stage (Stage_UIN). Read-only when editing, selectable when adding. */
     public ?string $editStage = null;
@@ -92,19 +102,19 @@ class InterviewSteps extends Page
         $term  = mb_strtolower(trim($this->search));
 
         if ($term !== '') {
-            $steps = $steps->filter(function ($step) use ($term) {
-                $names = (array) $step->Intv_Step_Name;
-
-                return collect((array) $step->placeholder_list)
-                    ->map(fn($placeholder, $i) => filled($names[$i] ?? null) ? $names[$i] : $placeholder)
-                    ->contains(fn($name) => str_contains(mb_strtolower((string) $name), $term));
-            });
+            $steps = $steps->filter(
+                fn($step) => $this->displayNames($step)
+                    ->contains(fn($name) => str_contains(mb_strtolower($name), $term))
+            );
         }
+
+        // Sort the whole list before slicing it into pages
+        $steps = $this->sortSteps($steps);
 
         // Don't trust a page size sent from the browser
         $perPage = in_array((int) $this->perPage, self::PER_PAGE_OPTIONS, true)
             ? (int) $this->perPage
-            : 10;
+            : 100;
 
         $total = $steps->count();
         $page  = max(1, min((int) $this->getPage(), (int) ceil($total / $perPage)));
@@ -115,6 +125,57 @@ class InterviewSteps extends Page
             $perPage,
             $page,
         );
+    }
+
+    /** Header click: same column flips the direction, a new column starts ascending. */
+    public function sortBy(string $field): void
+    {
+        if (! in_array($field, self::SORTABLE_FIELDS, true)) {
+            return;
+        }
+
+        if ($this->sortField === $field) {
+            $this->sortDirection = $this->sortDirection === 'asc' ? 'desc' : 'asc';
+        } else {
+            $this->sortField     = $field;
+            $this->sortDirection = 'asc';
+        }
+
+        $this->resetPage();
+        unset($this->steps);
+    }
+
+    /** The names as shown in a table row: saved name, or the placeholder when empty. */
+    protected function displayNames($step): Collection
+    {
+        $names = (array) $step->Intv_Step_Name;
+
+        return collect((array) $step->placeholder_list)
+            ->map(fn($placeholder, $i) => (string) (filled($names[$i] ?? null) ? $names[$i] : $placeholder));
+    }
+
+    protected function sortSteps(Collection $steps): Collection
+    {
+        $direction = $this->sortDirection === 'desc' ? -1 : 1;
+
+        return $steps->sort(function ($a, $b) use ($direction) {
+            $byStage = strnatcasecmp((string) $a->stage?->Stage_Name, (string) $b->stage?->Stage_Name);
+            $byName  = strnatcasecmp(
+                $this->displayNames($a)->implode(' '),
+                $this->displayNames($b)->implode(' '),
+            );
+
+            [$primary, $secondary] = $this->sortField === 'name'
+                ? [$byName, $byStage]
+                : [$byStage, $byName];
+
+            // Stage sort keeps steps in step-number order inside each stage
+            if ($this->sortField === 'stage') {
+                $secondary = $a->Intv_Step_Numb <=> $b->Intv_Step_Numb;
+            }
+
+            return ($primary * $direction) ?: $secondary;
+        })->values();
     }
 
     public function updatedSearch(): void
