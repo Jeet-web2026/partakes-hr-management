@@ -10,6 +10,7 @@ use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -18,7 +19,6 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\WithPagination;
 use Throwable;
-use Illuminate\Support\Facades\DB;
 
 class BranchOffices extends Page
 {
@@ -30,6 +30,12 @@ class BranchOffices extends Page
     protected static ?string $slug = 'branch-offices';
     public const PER_PAGE_OPTIONS = [50, 100, 250];
     public const PRIMARY_OFFICE_UIN = 10001;
+
+    // Change these to match your pincode master table
+    protected const PIN_TABLE = 'tbl_mast_pin_code';
+    protected const PIN_ID = 'Pin_code_UIN';   // primary key
+    protected const PIN_CODE = 'pin_code_No';     // the pincode itself
+    // the table must also have Stat_UIN and Dist_UIN (Cutr_UIN optional)
 
     public int $perPage = 50;
 
@@ -54,6 +60,8 @@ class BranchOffices extends Page
     public bool $showForm = false;
     public string $search = '';
     public string $typeFilter = '';
+    public string $stateName = '';
+    public string $districtName = '';
 
     public array $form = [];
 
@@ -75,7 +83,7 @@ class BranchOffices extends Page
     {
         return [
             'Hiky_UIN' => '',
-            'Parn_Ofic_UIN' => '',   // mandatory: the user must pick "Primary Office" or a parent office
+            'Parn_Ofic_UIN' => '',
             'Ofic_Code' => '',
             'Ofic_Name' => '',
             'Ofic_Strt_Dt' => '',
@@ -84,6 +92,7 @@ class BranchOffices extends Page
             'Stat_UIN' => '',
             'Dist_UIN' => '',
             'PinCod_UIN' => '',
+            'PinCode' => '',
             'Loca_UIN' => '',
             'Stet_UIN' => '',
             'Bild_No_Name' => '',
@@ -114,15 +123,52 @@ class BranchOffices extends Page
         $this->resetPage();
     }
 
-    // Dependent selects: type -> parent, country -> state -> district
+    // Type -> parent, country/pincode -> state and district
     public function updatedForm(mixed $value, string $key): void
     {
         match ($key) {
-            'Hiky_UIN' => $this->form['Parn_Ofic_UIN'] = '',
-            'Cutr_UIN' => $this->form = array_merge($this->form, ['Stat_UIN' => '', 'Dist_UIN' => '']),
-            'Stat_UIN' => $this->form['Dist_UIN'] = '',
+            'Hiky_UIN' => $this->form['Parn_Ofic_UIN'] = (string) self::PRIMARY_OFFICE_UIN,
+            'Cutr_UIN', 'PinCode' => $this->fillFromPincode(),
             default => null,
         };
+    }
+
+    protected function fillFromPincode(): bool
+    {
+        $this->resetErrorBag('form.PinCode');
+        $this->form['PinCod_UIN'] = $this->form['Stat_UIN'] = $this->form['Dist_UIN'] = '';
+        $this->setLocationNames();
+
+        $pin = trim((string) $this->form['PinCode']);
+
+        if ($pin === '') {
+            return true;
+        }
+
+        $row = DB::table(self::PIN_TABLE)->where(self::PIN_CODE, $pin)->first();
+        $country = (string) ($row->Cutr_UIN ?? $this->form['Cutr_UIN']);
+
+        if (! $row || ($this->form['Cutr_UIN'] && $country !== (string) $this->form['Cutr_UIN'])) {
+            $this->addError('form.PinCode', 'This pincode does not match any record for the selected country.');
+
+            return false;
+        }
+
+        $this->form['Cutr_UIN'] = $country;
+        $this->form['PinCod_UIN'] = (string) $row->{self::PIN_ID};
+        $this->form['Stat_UIN'] = (string) $row->Stat_UIN;
+        $this->form['Dist_UIN'] = (string) $row->Dist_UIN;
+        $this->setLocationNames();
+
+        return true;
+    }
+
+    protected function setLocationNames(): void
+    {
+        unset($this->states, $this->districts);
+
+        $this->stateName = (string) ($this->states[$this->form['Stat_UIN']] ?? '');
+        $this->districtName = (string) ($this->districts[$this->form['Dist_UIN']] ?? '');
     }
 
     #[On('company-switched')]
@@ -241,6 +287,8 @@ class BranchOffices extends Page
             return;
         }
 
+        $this->form['Hiky_UIN'] = (string) $this->officeTypes->first()->Hiky_UIN;
+        $this->form['Parn_Ofic_UIN'] = (string) self::PRIMARY_OFFICE_UIN;
         $this->showForm = true;
     }
 
@@ -262,6 +310,7 @@ class BranchOffices extends Page
             'Stat_UIN' => (string) ($o->Stat_UIN ?? ''),
             'Dist_UIN' => (string) ($o->Dist_UIN ?? ''),
             'PinCod_UIN' => (string) ($o->PinCod_UIN ?? ''),
+            'PinCode' => '',
             'Loca_UIN' => (string) ($o->Loca_UIN ?? ''),
             'Stet_UIN' => (string) ($o->Stet_UIN ?? ''),
             'Bild_No_Name' => (string) ($o->Bild_No_Name ?? ''),
@@ -271,6 +320,17 @@ class BranchOffices extends Page
             'Lat' => (string) ($o->Lat ?? ''),
             'Stau_UIN' => (string) ($o->Stau_UIN ?? '100201'),
         ];
+
+        if ($this->form['PinCod_UIN'] !== '') {
+            $this->form['PinCode'] = (string) (DB::table(self::PIN_TABLE)
+                ->where(self::PIN_ID, $this->form['PinCod_UIN'])
+                ->value(self::PIN_CODE) ?? $this->form['PinCod_UIN']);
+
+            $this->fillFromPincode();
+        } else {
+            $this->setLocationNames();
+        }
+
         $this->showForm = true;
     }
 
@@ -311,9 +371,7 @@ class BranchOffices extends Page
             'form.Ofic_Strt_Dt' => ['nullable', 'date'],
             'form.Ofic_Clos_Dt' => ['nullable', 'date', 'after_or_equal:form.Ofic_Strt_Dt'],
             'form.Cutr_UIN' => ['nullable', 'integer'],
-            'form.Stat_UIN' => ['nullable', 'integer'],
-            'form.Dist_UIN' => ['nullable', 'integer'],
-            'form.PinCod_UIN' => ['nullable', 'string', 'max:20'],
+            'form.PinCode' => ['nullable', 'string', 'max:20'],
             'form.Loca_UIN' => ['nullable', 'string', 'max:255'],
             'form.Stet_UIN' => ['nullable', 'string', 'max:255'],
             'form.Bild_No_Name' => ['nullable', 'string', 'max:255'],
@@ -346,9 +404,7 @@ class BranchOffices extends Page
 
             // Address
             'form.Cutr_UIN.integer' => 'Please select a valid country.',
-            'form.Stat_UIN.integer' => 'Please select a valid state.',
-            'form.Dist_UIN.integer' => 'Please select a valid district.',
-            'form.PinCod_UIN.max' => 'The pincode may not be longer than 20 characters.',
+            'form.PinCode.max' => 'The pincode may not be longer than 20 characters.',
             'form.Loca_UIN.max' => 'The locality name may not be longer than 255 characters.',
             'form.Stet_UIN.max' => 'The street name may not be longer than 255 characters.',
             'form.Bild_No_Name.max' => 'The building no & name may not be longer than 255 characters.',
@@ -369,26 +425,12 @@ class BranchOffices extends Page
             // Status
             'form.Stau_UIN.required' => 'Please select a status.',
             'form.Stau_UIN.in' => 'The selected status is not valid.',
-        ], [
-            'form.Hiky_UIN' => 'office type',
-            'form.Parn_Ofic_UIN' => 'parent office',
-            'form.Ofic_Code' => 'office code',
-            'form.Ofic_Name' => 'office name',
-            'form.Ofic_Strt_Dt' => 'start date',
-            'form.Ofic_Clos_Dt' => 'close date',
-            'form.Cutr_UIN' => 'country',
-            'form.Stat_UIN' => 'state',
-            'form.Dist_UIN' => 'district',
-            'form.PinCod_UIN' => 'pincode',
-            'form.Loca_UIN' => 'locality name',
-            'form.Stet_UIN' => 'street name',
-            'form.Bild_No_Name' => 'building no & name',
-            'form.Ofic_LdLi' => 'branch landline no',
-            'form.Ofic_Emai' => 'branch email address',
-            'form.Lon' => 'longitude',
-            'form.Lat' => 'latitude',
-            'form.Stau_UIN' => 'status',
         ]);
+
+        // Stop if an entered pincode does not match the master
+        if (filled($this->form['PinCode']) && ! $this->fillFromPincode()) {
+            return;
+        }
 
         // Only a system administrator can remove the close date or reopen a closed office
         if ($this->editingUin && ! $this->isSystemAdmin) {
@@ -408,6 +450,7 @@ class BranchOffices extends Page
 
         $data = array_map(fn($v) => $v === '' ? null : $v, $this->form);
         $data['Parn_Ofic_UIN'] = (int) ($data['Parn_Ofic_UIN'] ?? 0);
+        unset($data['PinCode']);
 
         $service = app(MastOficService::class);
 
@@ -474,7 +517,7 @@ class BranchOffices extends Page
 
     protected function resetForm(): void
     {
-        $this->reset(['showForm', 'editingUin', 'originalCloseDate']);
+        $this->reset(['showForm', 'editingUin', 'originalCloseDate', 'stateName', 'districtName']);
         $this->form = $this->blankForm();
         $this->resetErrorBag();
     }

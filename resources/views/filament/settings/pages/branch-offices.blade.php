@@ -206,9 +206,6 @@ $err = 'mt-1 text-xs text-red-400';
                                 <option value="{{ $p->Ofic_UIN }}">{{ $p->Ofic_Name }} ({{ $p->Ofic_Code }})</option>
                                 @endforeach
                             </select>
-                            @if ($form['Hiky_UIN'] && $this->parentOffices->isEmpty())
-                            <p class="mt-1 text-xs text-muted-foreground">No offices of this type yet, so this will be a Primary Office.</p>
-                            @endif
                             @error('form.Parn_Ofic_UIN') <p class="{{ $err }}">{{ $message }}</p> @enderror
                         </div>
 
@@ -253,31 +250,24 @@ $err = 'mt-1 text-xs text-red-400';
                         </div>
 
                         <div>
+                            <label class="{{ $lbl }}">Pincode</label>
+                            <input type="text" wire:model.live.blur="form.PinCode" maxlength="20" class="{{ $inp }}">
+                            @error('form.PinCode') <p class="{{ $err }}">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div>
                             <label class="{{ $lbl }}">State</label>
-                            <select wire:model.live="form.Stat_UIN" wire:key="ofic-state-{{ $form['Cutr_UIN'] }}"
-                                @disabled(! $form['Cutr_UIN']) class="{{ $sel }}">
-                                <option value="">Select State</option>
-                                @foreach ($this->states as $uin => $name)
-                                <option value="{{ $uin }}">{{ $name }}</option>
-                                @endforeach
-                            </select>
-                            @error('form.Stat_UIN') <p class="{{ $err }}">{{ $message }}</p> @enderror
+                            <input type="text" value="{{ $stateName }}" wire:key="state-{{ $form['Stat_UIN'] }}"
+                                readonly class="{{ $inp }} opacity-60">
                         </div>
 
                         <div>
                             <label class="{{ $lbl }}">District</label>
-                            <select wire:model="form.Dist_UIN" wire:key="ofic-district-{{ $form['Stat_UIN'] }}"
-                                @disabled(! $form['Stat_UIN']) class="{{ $sel }}">
-                                <option value="">Select District</option>
-                                @foreach ($this->districts as $uin => $name)
-                                <option value="{{ $uin }}">{{ $name }}</option>
-                                @endforeach
-                            </select>
-                            @error('form.Dist_UIN') <p class="{{ $err }}">{{ $message }}</p> @enderror
+                            <input type="text" value="{{ $districtName }}" wire:key="district-{{ $form['Dist_UIN'] }}"
+                                readonly class="{{ $inp }} opacity-60">
                         </div>
 
                         @foreach ([
-                        ['PinCod_UIN', 'Pincode'],
                         ['Loca_UIN', 'Locality Name'],
                         ['Stet_UIN', 'Street Name'],
                         ['Bild_No_Name', 'Building No & Name'],

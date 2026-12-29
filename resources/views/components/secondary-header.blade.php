@@ -7,19 +7,19 @@
 ])
 
 @php
-$userUin = session('partaker_user_uin');
 $selectedUin = session('selected_orga_uin');
 
-$current = null;
+// Accept a single record, an array of records, or a collection
+$companies = $companyInformation instanceof \Illuminate\Support\Collection || is_array($companyInformation)
+    ? collect($companyInformation)
+    : collect([$companyInformation])->filter();
 
-if ($userUin && $selectedUin) {
-    $current = app(\App\Services\AgreementService::class)
-        ->getCompanyInformation($userUin)
-        ->first(fn ($info) => (string) $info->Orga_UIN === (string) $selectedUin);
-}
+$current = $companies->first(
+    fn ($info) => (string) data_get($info, 'Orga_UIN') === (string) $selectedUin
+) ?? ($companies->count() === 1 ? $companies->first() : null);
 
-$orgaName = $current?->organisation?->Orga_Name
-    ?? (is_object($companyInformation) ? ($companyInformation->Orga_Name ?? null) : null);
+$orgaName = data_get($current, 'organisation.Orga_Name')
+    ?? data_get($current, 'Orga_Name');
 
 $userName = session('partaker_user_data.User_Name')
     ?? data_get($userData, 'data.0.User_Name', '');
@@ -32,8 +32,7 @@ $userName = session('partaker_user_data.User_Name')
                 <button type="button" data-menu-toggle="companyMenu"
                     class="inline-flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10 transition">
                     <!-- building icon -->
-                    <i
-                        class="cursor-pointer lg:block text-2xl ri-menu-line"></i>
+                    <i class="cursor-pointer lg:block text-2xl ri-menu-line"></i>
                 </button>
                 <div id="companyMenu" class="hidden absolute lg:right-0  lg:right-auto mt-2 w-56 rounded-md border border-white/10 bg-card shadow-xl z-30 py-1">
                     <div class="px-3 py-1.5 text-xs font-semibold text-muted-foreground">Current company</div>
