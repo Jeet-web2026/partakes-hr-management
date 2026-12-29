@@ -115,8 +115,8 @@ class MastIntvQstnService
     {
         return DB::table(self::DEPT_TABLE)           // ADJUST table / column names
             ->where('Orga_UIN', $orgaUin)
-            ->orderBy('Dept_Name')
-            ->pluck('Dept_Name', 'Dept_UIN');
+            ->orderBy('Dept_name')
+            ->pluck('Dept_name', 'Dept_UIN');
     }
 
     public function departmentExists(string $orgaUin, string $deptUin): bool
