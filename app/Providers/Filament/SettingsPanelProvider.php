@@ -29,6 +29,7 @@ class SettingsPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::hex('#ffffff'),
             ])
+            ->favicon(asset('favicon.svg'))
             ->discoverResources(in: app_path('Filament/Settings/Resources'), for: 'App\Filament\Settings\Resources')
             ->discoverPages(in: app_path('Filament/Settings/Pages'), for: 'App\Filament\Settings\Pages')
             ->discoverWidgets(in: app_path('Filament/Settings/Widgets'), for: 'App\Filament\Settings\Widgets')

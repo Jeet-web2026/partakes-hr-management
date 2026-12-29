@@ -67,6 +67,7 @@ class CandidatemanagementPanelProvider extends PanelProvider
                     ]);
                 },
             )
+            ->favicon(asset('favicon.svg'))
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
